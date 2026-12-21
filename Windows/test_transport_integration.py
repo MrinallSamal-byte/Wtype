@@ -7,7 +7,7 @@ import unittest
 
 from context import Snapshot
 from pipeline import process_audio
-from provider import wav_bytes
+from provider import USER_AGENT, wav_bytes
 from settings import Settings
 
 
@@ -16,6 +16,9 @@ class TestProvider(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
+        if self.headers.get("User-Agent") != USER_AGENT:
+            self.send_error(403)
+            return
         body = self.rfile.read(int(self.headers["Content-Length"]))
         if self.path == "/v1/audio/transcriptions":
             self.server.transcription = body

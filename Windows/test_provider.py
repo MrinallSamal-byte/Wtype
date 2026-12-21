@@ -1,10 +1,11 @@
 import io
 import json
 import unittest
+import urllib.error
 import wave
 from unittest.mock import patch
 
-from provider import BASE_URL, ProviderError, cleanup, transcribe, validate_url, wav_bytes
+from provider import BASE_URL, ProviderError, cleanup, request_json, transcribe, validate_url, wav_bytes
 
 
 class ProviderTests(unittest.TestCase):
@@ -56,6 +57,16 @@ class ProviderTests(unittest.TestCase):
             transcribe(b"audio", "test-key")
         with self.assertRaises(ProviderError):
             cleanup("text", "test-key")
+
+    @patch("provider.urllib.request.build_opener")
+    def test_forbidden_reason_is_sanitized(self, opener):
+        opener.return_value.open.side_effect = urllib.error.HTTPError(
+            BASE_URL, 403, "Forbidden", {}, io.BytesIO(b'{"error":{"code":"permissions_error","message":"private fixture"}}'))
+        with self.assertRaises(ProviderError) as raised:
+            request_json("/audio/transcriptions", "test-key", b"audio", "audio/wav")
+        self.assertIn("Speech transcription", str(raised.exception))
+        self.assertIn("selected model is restricted", str(raised.exception))
+        self.assertNotIn("private fixture", str(raised.exception))
 
 
 if __name__ == "__main__":

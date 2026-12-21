@@ -1,4 +1,4 @@
-"""Groq transport for the Windows dictation preview."""
+"""OpenAI-compatible transport for the Windows dictation client."""
 
 import io
 import json
@@ -14,6 +14,7 @@ from transcript import distrust_empty, echoes_prompt, executed_instruction, hall
 BASE_URL = "https://api.groq.com/openai/v1"
 TRANSCRIPTION_MODEL = "whisper-large-v3"
 CLEANUP_MODEL = "openai/gpt-oss-20b"
+USER_AGENT = "Notype-Windows/1.0"
 
 
 class ProviderError(Exception):
@@ -49,7 +50,7 @@ def validate_url(value):
 
 
 def request_json(path, key, body, content_type, base_url=BASE_URL):
-    headers = {"Content-Type": content_type}
+    headers = {"Content-Type": content_type, "User-Agent": USER_AGENT, "Accept": "application/json"}
     if key:
         headers["Authorization"] = "Bearer " + key
     request = urllib.request.Request(
@@ -68,7 +69,30 @@ def request_json(path, key, body, content_type, base_url=BASE_URL):
             retry_after = min(86400, max(1, float(error.headers.get("Retry-After", "60"))))
         except (TypeError, ValueError):
             retry_after = 60
-        raise ProviderError(f"Provider returned HTTP {error.code}.", error.code, retry_after) from None
+        # Inspect only a bounded error response and report a fixed diagnostic.
+        # Provider error messages can contain user data, credentials, or prompts.
+        raw_error = error.read(8192).decode("utf-8", "replace")
+        try:
+            payload = json.loads(raw_error)
+            code = payload.get("error", {}).get("code", "")
+        except (ValueError, AttributeError):
+            code = ""
+        stage = {"/audio/transcriptions": "Speech transcription", "/chat/completions": "Text processing",
+                 "/models": "Provider validation"}.get(path, "Provider request")
+        if error.code == 401:
+            message = f"{stage}: API key rejected. Check the configured key."
+        elif error.code == 403:
+            if "error code: 1010" in raw_error.lower():
+                message = f"{stage}: the provider blocked the HTTP client (403/1010)."
+            elif code == "permissions_error":
+                message = f"{stage}: the selected model is restricted (403). Check provider model permissions."
+            else:
+                message = f"{stage}: access forbidden (403). Check the API key and model permissions."
+        elif error.code == 429:
+            message = f"{stage}: provider rate limit reached (429)."
+        else:
+            message = f"{stage}: provider returned HTTP {error.code}."
+        raise ProviderError(message, error.code, retry_after) from None
     except (OSError, ValueError):
         raise ProviderError("Could not reach the provider or read its response.") from None
 

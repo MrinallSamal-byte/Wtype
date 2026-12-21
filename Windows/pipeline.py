@@ -77,8 +77,8 @@ def process_text(raw, settings, key, snapshot, preference, apps=()):
             try:
                 nearby = summarize_context(snapshot.image, nearby, key, settings.cleanup_url,
                                            settings.context_model, settings.context_prompt)
-            except ProviderError:
-                warning = "Screenshot context unavailable. "
+            except ProviderError as error:
+                warning = f"Screenshot context unavailable: {error} "
         arguments = dict(vocabulary=settings.vocabulary, context=nearby,
                          language=settings.language, custom_prompt=settings.prompt,
                          selection=snapshot.selected if edit else "", exact=exact,
@@ -86,6 +86,7 @@ def process_text(raw, settings, key, snapshot, preference, apps=()):
         models = [settings.cleanup_model]
         if settings.fallback_model.strip() and settings.fallback_model != settings.cleanup_model:
             models.append(settings.fallback_model)
+        last_error = None
         for model in models:
             if len(models) > 1 and cooling_down(settings.cleanup_url, model):
                 continue
@@ -95,8 +96,9 @@ def process_text(raw, settings, key, snapshot, preference, apps=()):
                     warning += "Used the fallback cleanup model. "
                 return Result(cleaned, raw, snapshot, warning, edit, settings.original_field, route, submit)
             except ProviderError as error:
+                last_error = error
                 remember_rate_limit(settings.cleanup_url, model, error)
         if edit:
             raise PipelineFailure("Edit failed. Your selected text was left intact.", raw) from None
-        warning += "Cleanup failed. Using raw transcription. "
+        warning += f"Cleanup unavailable; raw transcription used. {last_error or 'Models are cooling down.'} "
     return Result(text, raw, snapshot, warning, edit, settings.original_field, route, submit)

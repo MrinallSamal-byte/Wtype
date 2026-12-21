@@ -86,6 +86,7 @@ class Notype:
         self.model_widgets = {}
         self.scroll_canvases = {}
         self.setup_testing = None
+        self.local_test_active = False
         self.onboarding = None
         self.latest_release = None
         self.recorder = None
@@ -154,11 +155,12 @@ class Notype:
         tabs = ttk.Notebook(self.root)
         tabs.pack(fill="both", expand=True, padx=24)
         self.tabs = tabs
-        writing = self.tab(tabs, "Letters")
         home = self.tab(tabs, "Dictation")
+        writing = self.tab(tabs, "Letters")
         general = self.tab(tabs, "General", scroll=True)
         self.general_page = tabs.tabs()[-1]
         providers = self.tab(tabs, "Providers", scroll=True)
+        self.providers_page = tabs.tabs()[-1]
         words = self.tab(tabs, "Prompts", scroll=True)
         advanced = self.tab(tabs, "Advanced", scroll=True)
         runs = self.tab(tabs, "Run log")
@@ -168,6 +170,8 @@ class Notype:
         self.shortcut_label = ttk.Label(home, text="")
         self.shortcut_label.pack(anchor="w", pady=(0, 15))
         self.refresh_shortcut_label()
+        self.record_button = ttk.Button(home, text="Record test", command=self.record_test)
+        self.record_button.pack(anchor="w", pady=(0, 12))
         ttk.Label(home, text="Latest transcript", style="Heading.TLabel").pack(anchor="w", pady=(3, 5))
         self.transcript = tk.Text(home, height=7, wrap="word", font=("Segoe UI", 11),
                                   borderwidth=1, relief="solid", padx=12, pady=10)
@@ -542,6 +546,8 @@ class Notype:
         self.detail.set(detail)
         self.tray.icon = tray_image(state)
         self.tray.title = "Notype — " + title
+        self.record_button.configure(text="Stop recording" if state == "recording" else "Record test",
+                                     state="disabled" if state == "processing" else "normal")
 
     def hide(self):
         self.root.withdraw()
@@ -551,6 +557,12 @@ class Notype:
         self.root.lift()
         if self.onboarding and not self.onboarding.closed:
             self.onboarding.window.lift()
+
+    def record_test(self):
+        if self.recorder is not None:
+            self.finish()
+        elif not self.processing:
+            self.start("toggle", None, local_test=True)
 
     def clear(self):
         self.transcript.delete("1.0", "end")
@@ -807,13 +819,13 @@ class Notype:
         self.overlay.hide()
         self.set_status("Ready to dictate", "Modifier-only dictation was cancelled by another key.")
 
-    def start(self, mode, target, manual=False):
+    def start(self, mode, target, manual=False, local_test=False):
         self.pending_start = self.pending_mode = None
         if mode == "hold" and (not self.hold_binding or not self.hold_binding.pressed()):
             return
         settings = replace(self.settings)
         settings.edit_mode = settings.edit_mode and (settings.edit_style == "Automatic" or manual)
-        if self.setup_testing is not None:
+        if self.setup_testing is not None or local_test:
             settings = replace(settings, context=False, vision_context=False, edit_mode=False,
                                voice_routing=False, press_enter=False, original_field=False)
         try:
@@ -825,11 +837,12 @@ class Notype:
         if settings.transcription_url == "https://api.groq.com/openai/v1" and not speech_key:
             self.set_status("API key required", "Enter your Groq API key on the Providers tab.")
             self.show()
+            self.tabs.select(self.providers_page)
             return
         if settings.cleanup_url == settings.transcription_url and not cleanup_key:
             cleanup_key = speech_key
         self.writer_target = None
-        if target is None and self.writer_focused():
+        if not local_test and target is None and self.writer_focused():
             self.snapshot = self.writer_snapshot(settings)
         else:
             self.snapshot = capture(target, retain_control=settings.original_field)
@@ -846,6 +859,7 @@ class Notype:
             self.set_status("Microphone unavailable", "Check the selected microphone and Windows microphone access.")
             return
         self.mode = mode
+        self.local_test_active = local_test
         context_task = None
         if not self.writer_target and (settings.context or settings.vision_context or settings.edit_mode or settings.original_field):
             context_task = ContextTask(self.snapshot, settings)
@@ -861,7 +875,8 @@ class Notype:
         self.session = (settings, speech_key, cleanup_key, self.snapshot,
                         settings.hold_cleanup if mode == "hold" else settings.toggle_cleanup, bool(self.writer_target), context_task)
         self.snapshot = Snapshot()
-        self.set_status("Recording", "Release the hold shortcut or press toggle to finish.", "recording")
+        self.set_status("Recording", "Speak naturally. Click Stop recording when finished." if local_test else
+                        "Release the hold shortcut or press toggle to finish.", "recording")
         self.overlay.show(target, settings)
 
     def hold(self, target, manual=False):
@@ -1030,6 +1045,8 @@ class Notype:
 
     def result(self, result):
         text = result.text
+        local_test = self.local_test_active
+        self.local_test_active = False
         if self.setup_testing is not None:
             self.setup_testing.set(text or "No speech detected. You can try again.")
             self.overlay.hide()
@@ -1054,6 +1071,11 @@ class Notype:
             self.history_list.insert("end", transcript.replace("\n", " ")[:90])
         self.transcript.delete("1.0", "end")
         self.transcript.insert("1.0", text)
+        if local_test:
+            self.overlay.hide()
+            self.processing = False
+            self.set_status("Test completed", result.warning or "Your transcript is ready to copy. Try the global shortcut in another app.")
+            return
         self.insert(result)
 
     def poll(self):
@@ -1080,6 +1102,7 @@ class Notype:
                 self.set_status("Shortcut unavailable", f"The {data} shortcut is in use. Change it in General settings.")
             elif event == "error":
                 self.overlay.hide()
+                self.local_test_active = False
                 if self.setup_testing is not None:
                     self.setup_testing.set(data)
                 self.set_status("Dictation failed", data)
