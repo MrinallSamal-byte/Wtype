@@ -52,7 +52,13 @@ make run
 <details>
 <summary><strong>Linux</strong> (development preview, Rust + GTK4)</summary>
 
+> 🔁 **Launch week:** I hope you reposted! As soon as we hit 500 reposts, I'll DM you the download link.
+
 Built by [@SidhCodez](https://github.com/SidhCodez). Developed on Ubuntu (GNOME, Wayland). Other desktops are not fully tested yet.
+
+**Download:** the `.deb` (Ubuntu 24.04+ / Debian 13+, x86-64) installs with `sudo apt install ./notype-linux.deb`, then run `notype-linux` or open Notype from your app menu. Then do step 3 below.
+
+**Or build it from source:**
 
 **1. Install the build tools** (Ubuntu/Debian):
 
@@ -77,7 +83,13 @@ Want a `.deb` you can install? See [docs/linux/INSTALLATION.md](./docs/linux/INS
 <details>
 <summary><strong>Windows</strong> (development preview, Python)</summary>
 
-Built by [@kartavyaxdd](https://github.com/kartavyaxdd). Needs Windows 10 or 11 and [Python 3.11+](https://www.python.org/downloads/windows/).
+> 🔁 **Launch week:** I hope you reposted! As soon as we hit 500 reposts, I'll DM you the download link.
+
+Built by [@kartavyaxdd](https://github.com/kartavyaxdd).
+
+**Download:** run `Notype-Windows.exe`. It's unsigned for now, so if Windows SmartScreen warns you, click **More info → Run anyway**. Then do step 3 below.
+
+**Or build it from source** (needs Windows 10 or 11 and [Python 3.11+](https://www.python.org/downloads/windows/)):
 
 **1. Download and install** (in PowerShell):
 
