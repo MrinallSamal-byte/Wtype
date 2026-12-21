@@ -2,7 +2,7 @@
 
 Notype is a free and open source dictation app for macOS, with Windows and Linux in preview.
 
-Canonical site: https://notype.so/
+Canonical site: https://notype.io/
 Source code: https://github.com/nishant-Tiwari24/notype
 Download: the link goes out by DM once the launch post hits 500 reposts.
 License: MIT

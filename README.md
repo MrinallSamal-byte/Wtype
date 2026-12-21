@@ -1,5 +1,5 @@
 <p>
-  <a href="https://notype.so">
+  <a href="https://notype.io">
     <img alt="notype" src="./assets/readme/banner.jpg" width="900">
   </a>
 </p>
@@ -15,7 +15,7 @@
 
 Voice dictation for your Mac. Free, open source, no subscription.
 
-**[notype.so](https://notype.so)**: see it in action and get the app.
+**[notype.io](https://notype.io)**: see it in action and get the app.
 
 **Notype** turns your voice into clean, punctuated text in **whatever app you're in**: Slack, Gmail, Cursor, Claude Code, your terminal, your notes. Hold `Fn`, talk, let go. The "um"s are gone, the names are spelled right, and the text is already there.
 
@@ -52,14 +52,52 @@ make run
 <details>
 <summary><strong>Linux</strong> (development preview, Rust + GTK4)</summary>
 
-Built by [@SidhCodez](https://github.com/SidhCodez). Build steps, supported desktops and known limits are in [linux/README.md](./linux/README.md) and [docs/linux/STATUS.md](./docs/linux/STATUS.md). This is not a production release yet.
+Built by [@SidhCodez](https://github.com/SidhCodez). Developed on Ubuntu (GNOME, Wayland). Other desktops are not fully tested yet.
+
+**1. Install the build tools** (Ubuntu/Debian):
+
+```bash
+sudo apt install build-essential pkg-config libgtk-4-dev libasound2-dev libdbus-1-dev
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust, if you don't have it
+```
+
+**2. Build and run:**
+
+```bash
+git clone https://github.com/nishant-Tiwari24/notype && cd notype/linux
+cargo run --locked --release
+```
+
+**3. Set it up:** open **Settings**, paste your Groq API key and click **Save**. Then, in **Audio & shortcuts**, pick your microphone and click **Enable** to approve a global shortcut.
+
+Want a `.deb` you can install? See [docs/linux/INSTALLATION.md](./docs/linux/INSTALLATION.md). Known limits are in [docs/linux/STATUS.md](./docs/linux/STATUS.md).
 
 </details>
 
 <details>
 <summary><strong>Windows</strong> (development preview, Python)</summary>
 
-Built by [@kartavyaxdd](https://github.com/kartavyaxdd). Setup and a portable `.exe` build are in [Windows/README.md](./Windows/README.md).
+Built by [@kartavyaxdd](https://github.com/kartavyaxdd). Needs Windows 10 or 11 and [Python 3.11+](https://www.python.org/downloads/windows/).
+
+**1. Download and install** (in PowerShell):
+
+```powershell
+git clone https://github.com/nishant-Tiwari24/notype; cd notype
+python -m venv Windows\.venv
+Windows\.venv\Scripts\python.exe -m pip install -r Windows\requirements.txt
+```
+
+**2. Run it:**
+
+```powershell
+Windows\.venv\Scripts\python.exe Windows\app.py
+```
+
+**3. Set it up:** in the **Providers** tab, paste your Groq API key and click **Save settings**. Closing the window keeps Notype running in the system tray.
+
+**Shortcuts:** hold `Ctrl + Shift + Space` to talk, or tap `Ctrl + Alt + Space` to start and stop. Change them in **General**.
+
+Want a single `.exe`? See [Windows/README.md](./Windows/README.md#build-a-portable-executable).
 
 </details>
 
@@ -74,6 +112,8 @@ Hold  Fn              → talk, let go, it's typed
 Tap   Command + Fn    → start a long dictation, tap again to stop
 Select text + hold Fn → "make this shorter", and it's rewritten
 ```
+
+On Windows, hold `Ctrl + Shift + Space` instead. On Linux, use the shortcut you approved in Notype's settings.
 
 ## Why Notype Exists
 
