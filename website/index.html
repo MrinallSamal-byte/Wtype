@@ -23,7 +23,7 @@
   <meta name="twitter:description" content="Free, private voice dictation for your Mac. Hold a key, talk, done.">
   <meta name="twitter:image" content="https://notype.so/assets/app-icon.png">
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Notype","url":"https://notype.so/","applicationCategory":"ProductivityApplication","operatingSystem":"macOS","codeRepository":"https://github.com/nishant-Tiwari24/notype","image":"https://notype.so/assets/app-icon.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Notype is a free macOS dictation app with hold-to-talk shortcuts, context-aware cleanup, custom vocabulary, Edit Mode, and privacy-first API calls."}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Notype","url":"https://notype.so/","applicationCategory":"ProductivityApplication","operatingSystem":"macOS, Windows, Linux","codeRepository":"https://github.com/nishant-Tiwari24/notype","image":"https://notype.so/assets/app-icon.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Notype is a free macOS dictation app with hold-to-talk shortcuts, context-aware cleanup, custom vocabulary, Edit Mode, and privacy-first API calls."}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -387,6 +387,7 @@
     .dl-modal.open .dl-card { transform: none; }
     .dl-card h3 { font-family: var(--type); font-size: 26px; margin: 0 0 12px; color: var(--green); }
     .dl-card p { font-family: var(--mono); font-size: 15px; line-height: 1.55; margin: 0 0 22px; }
+    .dl-os { font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: -6px 0 14px !important; }
     .dl-x { position: absolute; top: 10px; right: 12px; background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }
   </style>
 </head>
@@ -475,9 +476,17 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.5-1-2.5-3.9zM14 5.5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>
             Download free for Mac
           </a>
+          <a class="btn btn-line" href="#download" data-dl data-os="Windows">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1 10.4 4v7.2H3V5.1zm8.4-1.2L21 2.5v8.7h-9.6V3.9zM3 12.8h7.4V20L3 18.9v-6.1zm8.4 0H21v8.7l-9.6-1.4v-7.3z"/></svg>
+            Windows
+          </a>
+          <a class="btn btn-line" href="#download" data-dl data-os="Linux">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17"/></svg>
+            Linux
+          </a>
           <a class="ulink" href="#how">See how it works</a>
         </div>
-        <p class="first-open">Free for macOS 13+. The download link goes out by DM once we hit 500 reposts.</p>
+        <p class="first-open">Free for macOS 13+, Windows 10+ and Linux. The download link goes out by DM once we hit 500 reposts.</p>
       </div>
 
       <div class="stage" id="stage" aria-label="Things you can dictate">
@@ -647,7 +656,7 @@
           <details><summary>Why Groq?<span class="plus"></span></summary><div class="ans">It's extremely fast and free to start, so text appears almost the moment you stop talking. You can switch providers in Settings.</div></details>
           <details><summary>Does Notype store my data?<span class="plus"></span></summary><div class="ans">No. There is no Notype server. Audio and text go only to the provider you configure.</div></details>
           <details><summary>Which apps does it work in?<span class="plus"></span></summary><div class="ans">Any app with a text field: Slack, Gmail, Notion, code editors, Terminal, browsers and more.</div></details>
-          <details><summary>What Macs are supported?<span class="plus"></span></summary><div class="ans">macOS 13 or later, as a universal build for Apple Silicon and Intel.</div></details>
+          <details><summary>Which computers are supported?<span class="plus"></span></summary><div class="ans">Mac: macOS 13 or later, as a universal build for Apple Silicon and Intel. Windows 10, Windows 11 and Linux are in preview.</div></details>
         </div>
       </div>
     </section>
@@ -782,6 +791,7 @@
     <div class="dl-card">
       <button class="dl-x" id="dl-x" aria-label="Close">&times;</button>
       <h3 id="dl-title">Almost there!</h3>
+      <p class="dl-os" id="dl-os" hidden></p>
       <p>I hope you reposted. As soon as we hit 500 reposts, I'll DM you the download link.</p>
       <button class="btn btn-dark" id="dl-ok">Got it</button>
     </div>
@@ -791,7 +801,8 @@
   (() => {
     const m = document.getElementById("dl-modal");
     let last = null;
-    const open = (e) => { e.preventDefault(); last = e.currentTarget; m.hidden = false; requestAnimationFrame(() => m.classList.add("open")); document.getElementById("dl-ok").focus(); };
+    const os = document.getElementById("dl-os");
+    const open = (e) => { e.preventDefault(); last = e.currentTarget; const name = last && last.dataset ? last.dataset.os : ""; os.hidden = !name; os.textContent = name ? "Notype for " + name : ""; m.hidden = false; requestAnimationFrame(() => m.classList.add("open")); document.getElementById("dl-ok").focus(); };
     const close = () => { m.classList.remove("open"); setTimeout(() => { m.hidden = true; }, 300); if (last) last.focus(); };
     document.querySelectorAll("[data-dl]").forEach((a) => a.addEventListener("click", open));
     document.getElementById("dl-x").addEventListener("click", close);
