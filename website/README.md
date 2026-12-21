@@ -1,4 +1,4 @@
-# notype.so
+# notype.io
 
 Static landing page for Notype.
 
@@ -8,8 +8,8 @@ Static landing page for Notype.
 - `assets/app-icon.png` - optimized app icon used by the page and social metadata.
 - `llms.txt` - concise project summary for AI agents and answer engines.
 - `robots.txt` - crawler policy and sitemap pointer.
-- `sitemap.xml` - sitemap for `https://notype.so/`.
+- `sitemap.xml` - sitemap for `https://notype.io/`.
 
 ## Deploy
 
-Serve this directory as the web root for `https://notype.so/`.
+Serve this directory as the web root for `https://notype.io/`.

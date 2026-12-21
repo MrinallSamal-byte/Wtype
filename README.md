@@ -1,5 +1,5 @@
 <p>
-  <a href="https://notype.so">
+  <a href="https://notype.io">
     <img alt="notype" src="./assets/readme/banner.jpg" width="900">
   </a>
 </p>
@@ -15,7 +15,7 @@
 
 Voice dictation for your Mac. Free, open source, no subscription.
 
-**[notype.so](https://notype.so)**: see it in action and get the app.
+**[notype.io](https://notype.io)**: see it in action and get the app.
 
 **Notype** turns your voice into clean, punctuated text in **whatever app you're in**: Slack, Gmail, Cursor, Claude Code, your terminal, your notes. Hold `Fn`, talk, let go. The "um"s are gone, the names are spelled right, and the text is already there.
 
