@@ -1,0 +1,77 @@
+name: Windows and Linux builds
+
+# Builds the Windows .exe and Linux .deb preview downloads on demand.
+# Run it from the Actions tab (or `gh workflow run platform-builds.yml`);
+# the files appear as artifacts on the run. No secrets are used.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows .exe
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -r Windows/requirements.txt
+          python -m pip install "pyinstaller>=6,<7"
+
+      - name: Test
+        run: python -m unittest discover -s Windows -p 'test_*.py'
+
+      - name: Build Notype-Windows.exe
+        working-directory: Windows
+        run: python -m PyInstaller --noconfirm --onefile --windowed --exclude-module numpy --name Notype-Windows --icon ../Resources/AppIcon-Source.png app.py
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Notype-Windows
+          path: Windows/dist/Notype-Windows.exe
+          if-no-files-found: error
+
+  linux:
+    name: Linux .deb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libasound2-dev libdbus-1-dev dpkg-dev xz-utils
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Test
+        working-directory: linux
+        run: cargo test --locked --no-default-features
+
+      - name: Build the .deb
+        working-directory: linux
+        run: |
+          cargo build --locked --release
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          python3 packaging/deb.py
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: notype-linux-deb
+          path: linux/dist/*.deb
+          if-no-files-found: error
