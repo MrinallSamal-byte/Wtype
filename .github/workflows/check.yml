@@ -39,15 +39,17 @@ jobs:
   windows:
     name: Verify Windows client
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Windows dependencies
-        run: python -m pip install -r Windows/requirements.txt
+        run: python -m pip install -r Windows/requirements.txt pyinstaller
       - name: Verify Windows code and tests
         run: |
           python -m compileall -q Windows
           python -m unittest discover -s Windows -p 'test_*.py'
+      - name: Build the Windows executable
+        run: ./Windows/build.ps1

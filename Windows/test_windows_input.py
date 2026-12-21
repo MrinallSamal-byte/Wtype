@@ -20,6 +20,16 @@ class InputTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             get_shortcuts(Settings(hold="Ctrl+Alt+V"))
 
+    def test_side_specific_modifier_shortcuts(self):
+        right = Shortcut.parse("Right Ctrl")
+        self.assertTrue(right.matches({0xA3}))
+        self.assertFalse(right.matches({0xA2}))
+        self.assertFalse(right.matches({0xA3, 0x41}))
+        left = Shortcut.parse("Left Ctrl")
+        self.assertTrue(left.matches({0xA2}))
+        get_shortcuts(Settings(hold="Right Ctrl", toggle="Left Ctrl"))
+        self.assertEqual(Shortcut.parse("F9"), Shortcut(0, 0x78))
+
     @patch("windows_input.modifiers_released", return_value=True)
     @patch("windows_input.focused_target", return_value=(3, 4))
     @patch("windows_input.user32.SendInput")
