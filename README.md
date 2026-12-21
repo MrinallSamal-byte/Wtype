@@ -29,6 +29,10 @@ Brave compatibility and broader desktop verification remain incomplete. See the 
 for implemented features, build instructions and release blockers. The macOS app and
 its build remain independent.
 
+## Windows development
+
+Windows users can build and run the [Windows desktop client](Windows/README.md), with global hold and toggle shortcuts, configurable providers, vocabulary, context-aware cleanup, and Edit Mode.
+
 ## Quick Start
 
 1. Get the app: I hope you reposted! As soon as we hit 500 reposts, I'll DM you the download link.
