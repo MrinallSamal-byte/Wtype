@@ -31,7 +31,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(cleanup("Um, clean.", "test-key"), "Clean.")
         path, _, body, _, _ = request.call_args.args
         self.assertEqual(path, "/chat/completions")
-        self.assertEqual(json.loads(json.loads(body)["messages"][1]["content"])["transcript"], "Um, clean.")
+        self.assertEqual(json.loads(json.loads(body)["messages"][1]["content"])["RAW_TRANSCRIPTION"], "Um, clean.")
 
     @patch("provider.request_json", return_value={"choices": [{"message": {"content": "Edited."}}]})
     def test_edit_mode_with_custom_provider(self, request):
@@ -41,7 +41,7 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual((path, key, base_url), ("/chat/completions", "", "http://localhost:1234/v1"))
         payload = json.loads(body)
         self.assertEqual(payload["model"], "local-model")
-        self.assertEqual(json.loads(payload["messages"][1]["content"])["selected_text"], "Synthetic selected text")
+        self.assertEqual(json.loads(payload["messages"][1]["content"])["SELECTED_TEXT"], "Synthetic selected text")
 
     def test_provider_url_policy(self):
         self.assertEqual(validate_url("http://127.0.0.1:8080/v1/"), "http://127.0.0.1:8080/v1")
