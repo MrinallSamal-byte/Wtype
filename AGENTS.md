@@ -1,6 +1,6 @@
-# Typeslip maintenance guide
+# Wtype maintenance guide
 
-Typeslip is a Linux voice-typing app written in Rust with GTK4. Everything it
+Wtype is a Linux voice-typing app written in Rust with GTK4. Everything it
 builds from is in `linux/`; the typefaces are in `Resources/Fonts/`.
 
 ## Repository map
@@ -55,7 +55,7 @@ dependencies; they must not call live AI providers.
 
 ## Privacy and security
 
-Typeslip handles highly sensitive user data. Never commit, print, upload, or
+Wtype handles highly sensitive user data. Never commit, print, upload, or
 place in test fixtures:
 
 - API keys, signing credentials, or `.env` contents.

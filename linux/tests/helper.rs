@@ -3,7 +3,7 @@
 #![cfg(feature = "desktop")]
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
-use typeslip::typer::{Method, State, Tool, Typer};
+use wtype_voice::typer::{Method, State, Tool, Typer};
 
 #[test]
 fn x11_sessions_are_typed_into_with_xdotool_and_the_clipboard_is_restored() {

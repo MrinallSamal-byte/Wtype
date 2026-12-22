@@ -8,7 +8,7 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
-use typeslip::{
+use wtype_voice::{
     audio::Tap,
     audio_dsp::resample,
     engine,

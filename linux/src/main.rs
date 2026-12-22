@@ -5,20 +5,20 @@ fn main() -> gtk::glib::ExitCode {
     if std::env::args().any(|a| a == "--overlay") {
         return overlay::run();
     }
-    if let Some(path) = std::env::var_os("TYPESLIP_BAR_SNAPSHOT") {
+    if let Some(path) = std::env::var_os("WTYPE_BAR_SNAPSHOT") {
         return if overlay::snapshot(&path.to_string_lossy()) {
             gtk::glib::ExitCode::SUCCESS
         } else {
             gtk::glib::ExitCode::FAILURE
         };
     }
-    typeslip::config::adopt_old_data();
+    wtype_voice::config::adopt_old_data();
     let arguments: Vec<String> = std::env::args().collect();
     let background = arguments.iter().any(|a| a == "--background");
     let app = gtk::Application::builder()
-        .application_id("app.typeslip.linux")
+        .application_id("app.wtype.linux")
         .build();
-    // Any desktop keyboard shortcut can control a running Typeslip with these.
+    // Any desktop keyboard shortcut can control a running Wtype with these.
     const REMOTE: [(&str, &str); 3] = [
         ("--toggle", "toggle-recording"),
         ("--paste-last", "paste-last"),
@@ -44,5 +44,5 @@ fn main() -> gtk::glib::ExitCode {
         }
     });
     // Arguments are handled above; GTK would reject the ones it does not know.
-    app.run_with_args(&["typeslip"])
+    app.run_with_args(&["wtype-voice"])
 }

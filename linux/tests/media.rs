@@ -1,6 +1,6 @@
 //! Uses the system's ffmpeg on synthetic sound; skipped where it is missing.
 
-use typeslip::{media, recording::wav};
+use wtype_voice::{media, recording::wav};
 
 fn ffmpeg() -> bool {
     std::process::Command::new("ffmpeg")

@@ -1,16 +1,16 @@
 #![cfg(feature = "desktop")]
 use std::time::{Duration, Instant};
-use typeslip::security;
+use wtype_voice::security;
 
 #[test]
 #[ignore = "Requires isolated keyring: python3 tests/run_secret_service.py"]
 fn encrypted_secret_service_roundtrip_overwrite_and_delete() {
-    assert_eq!(std::env::var("TYPESLIP_SECRET_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("WTYPE_SECRET_TEST").as_deref(), Ok("1"));
     let data = std::env::var("XDG_DATA_HOME").unwrap();
-    assert!(data.contains("typeslip-secret-test-"));
+    assert!(data.contains("wtype-voice-secret-test-"));
     assert!(std::env::var_os("DISPLAY").is_none());
     assert!(std::env::var_os("WAYLAND_DISPLAY").is_none());
-    let endpoint = "https://synthetic.example.invalid/typeslip-secret-test";
+    let endpoint = "https://synthetic.example.invalid/wtype-voice-secret-test";
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         match security::load(endpoint) {

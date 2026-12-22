@@ -15,23 +15,23 @@ parser.add_argument('--backend', choices=['x11', 'wayland'], default='x11')
 parser.add_argument('--native-insertion', action='store_true', help='Test a separate GTK target using a private real AT-SPI bus')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
-with tempfile.TemporaryDirectory(prefix='typeslip-ui-') as scratch:
+with tempfile.TemporaryDirectory(prefix='wtype-voice-ui-') as scratch:
     env = os.environ.copy()
     for key in ['WAYLAND_DISPLAY', 'DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'DBUS_STARTER_ADDRESS', 'DBUS_STARTER_BUS_TYPE']:
         env.pop(key, None)
-    env.update(GDK_BACKEND=args.backend, GTK_A11Y='atspi' if args.native_insertion else 'none', TYPESLIP_UI_TEST='1',
+    env.update(GDK_BACKEND=args.backend, GTK_A11Y='atspi' if args.native_insertion else 'none', WTYPE_UI_TEST='1',
                XDG_RUNTIME_DIR=scratch, XDG_CONFIG_HOME=scratch+'/config',
                XDG_DATA_HOME=scratch+'/data', GIO_USE_VFS='local',
                GSETTINGS_BACKEND='memory', GSK_RENDERER='cairo')
     command = ['dbus-run-session', '--config-file='+str(root/'tests/session-bus.conf'), '--',
         'cargo', 'test', '--locked', '--offline', '--manifest-path', str(root/'Cargo.toml'),
-        *(['--test', 'native_insertion'] if args.native_insertion else ['--bin', 'typeslip']), '--', '--ignored', '--test-threads=1']
+        *(['--test', 'native_insertion'] if args.native_insertion else ['--bin', 'wtype-voice']), '--', '--ignored', '--test-threads=1']
     compositor = None
     with open(Path(scratch)/'weston.log', 'w+') as log:
         try:
             if args.backend == 'wayland':
                 compositor_command = ['weston', '--backend=headless', '--renderer=pixman',
-                    '--shell=kiosk-shell.so', '--socket=typeslip-test', '--idle-time=0', '--no-config']
+                    '--shell=kiosk-shell.so', '--socket=wtype-voice-test', '--idle-time=0', '--no-config']
                 if args.native_insertion:
                     # Headless Weston has no keyboard seat. Nest Weston inside
                     # a private Xvfb to supply one; the GTK client still connects
@@ -45,12 +45,12 @@ with tempfile.TemporaryDirectory(prefix='typeslip-ui-') as scratch:
                 compositor = subprocess.Popen(compositor_command,
                     env=env, stdout=log, stderr=log, start_new_session=True)
                 deadline = time.monotonic()+10
-                while not (Path(scratch)/'typeslip-test').exists():
+                while not (Path(scratch)/'wtype-voice-test').exists():
                     if compositor.poll() is not None or time.monotonic() >= deadline:
                         log.seek(0)
                         raise SystemExit('Private Weston failed to start:\n'+log.read())
                     time.sleep(.05)
-                env['WAYLAND_DISPLAY'] = 'typeslip-test'
+                env['WAYLAND_DISPLAY'] = 'wtype-voice-test'
             else:
                 command = ['xvfb-run', '-a']+command
             process = subprocess.Popen(command, env=env, start_new_session=True)

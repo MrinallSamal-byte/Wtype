@@ -42,6 +42,6 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: typeslip-deb
+          name: wtype-voice-deb
           path: linux/dist/*.deb
           if-no-files-found: error

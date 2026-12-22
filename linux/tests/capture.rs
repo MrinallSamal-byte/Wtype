@@ -6,7 +6,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use typeslip::{
+use wtype_voice::{
     capture::{Capture, CaptureDevice},
     Error, Result,
 };

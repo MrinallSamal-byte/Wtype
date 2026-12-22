@@ -1,4 +1,4 @@
-# Typeslip for Linux — development
+# Wtype for Linux — development
 
 Native Rust + GTK4 application. This is an
 working development implementation, **not a production release candidate**. Background
@@ -19,7 +19,7 @@ cargo run --locked
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-TYPESLIP_PORTAL_TEST=1 dbus-run-session --config-file=tests/session-bus.conf -- \
+WTYPE_PORTAL_TEST=1 dbus-run-session --config-file=tests/session-bus.conf -- \
   cargo test --locked --test typer -- --ignored
 ```
 
@@ -42,17 +42,17 @@ instant paste. `./install.sh --uninstall` removes it.
 
 ## First run
 
-1. Open Typeslip from the launcher.
+1. Open Wtype from the launcher.
 2. **Allow typing** and approve the desktop dialog, so text appears at your cursor.
 3. **Enable global shortcuts** and choose your keys.
 4. Click into any text field, hold the shortcut, speak, let go.
 
 Tap the shortcut instead of holding it to go hands-free; tap again to finish. If
-your desktop's shortcuts do not work, bind any key to `typeslip --toggle`.
+your desktop's shortcuts do not work, bind any key to `wtype-voice --toggle`.
 
 ## The window
 
-A sheet of paper in typeslip's typewriter style. Your words are typed onto it, the
+A sheet of paper in wtype-voice's typewriter style. Your words are typed onto it, the
 walnut carriage on the rail is the **Speak** button, and your talk key is drawn as
 keycaps. A short getting-started note stays until setup is done. Tabs: Page,
 Notes, Archive, Words, Settings (Ctrl+1 to Ctrl+5). **Esc** cancels a recording.
@@ -85,9 +85,9 @@ button that copies each command):
 
 | Command | Does |
 | --- | --- |
-| `typeslip --toggle` | Start or finish dictation |
-| `typeslip --paste-last` | Paste the last dictation again |
-| `typeslip --edit-selection` | Change the highlighted text by voice |
+| `wtype-voice --toggle` | Start or finish dictation |
+| `wtype-voice --paste-last` | Paste the last dictation again |
+| `wtype-voice --edit-selection` | Change the highlighted text by voice |
 
 **Voice editing** needs a text model. Press **Use Ollama** in Settings to use one
 on this computer (start Ollama first), or set your own provider under Advanced.

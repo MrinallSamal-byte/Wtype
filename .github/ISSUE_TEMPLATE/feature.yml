@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose an improvement to Typeslip
+description: Propose an improvement to Wtype
 title: "[Feature]: "
 labels:
   - enhancement
@@ -16,7 +16,7 @@ body:
     id: behavior
     attributes:
       label: Proposed behavior
-      description: What should Typeslip do?
+      description: What should Wtype do?
     validations:
       required: true
 

@@ -4,11 +4,11 @@ import os
 import subprocess
 import time
 
-assert os.environ.get('TYPESLIP_UI_TEST') == '1'
+assert os.environ.get('WTYPE_UI_TEST') == '1'
 assert os.environ.get('GDK_BACKEND') == 'wayland'
 assert os.environ.get('XAUTHORITY', '').startswith('/tmp/xvfb-run.')
 process = subprocess.Popen(['weston', '--backend=x11', '--renderer=pixman',
-    '--shell=kiosk-shell.so', '--socket=typeslip-test', '--idle-time=0', '--no-config'])
+    '--shell=kiosk-shell.so', '--socket=wtype-voice-test', '--idle-time=0', '--no-config'])
 try:
     deadline = time.monotonic()+8
     while time.monotonic() < deadline:

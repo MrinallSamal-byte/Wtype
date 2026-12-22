@@ -16,7 +16,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use typeslip::{
+use wtype_voice::{
     audio::Tap,
     audio_dsp,
     capture::Capture,
@@ -107,7 +107,7 @@ enum Delivered {
     Typed,
     Inserted,
     Copied,
-    /// Left in Typeslip: dictated here, or needs review.
+    /// Left in Wtype: dictated here, or needs review.
     Kept,
     Unconfirmed,
 }
@@ -171,13 +171,13 @@ fn clock(timestamp: u64) -> String {
         .unwrap_or_default()
 }
 fn autostart_path() -> Option<PathBuf> {
-    // app_path yields <config>/typeslip/<file>; autostart sits beside typeslip.
+    // app_path yields <config>/wtype-voice/<file>; autostart sits beside wtype-voice.
     let inside = app_path("XDG_CONFIG_HOME", ".config", "any").ok()?;
     Some(
         inside
             .parent()?
             .parent()?
-            .join("autostart/app.typeslip.linux.desktop"),
+            .join("autostart/app.wtype.linux.desktop"),
     )
 }
 /// The saved note, an empty one if there is none yet, or `None` if a file is
@@ -201,14 +201,14 @@ fn set_autostart(enabled: bool) -> Result<()> {
     let quoted = binary.to_str().ok_or(Error::Storage)?;
     if quoted.contains(['"', '\n', '\\', '$', '`', '%']) {
         return Err(Error::Invalid(
-            "Typeslip's folder name cannot be used at login.",
+            "Wtype's folder name cannot be used at login.",
         ));
     }
     std::fs::create_dir_all(path.parent().ok_or(Error::Storage)?)
         .and_then(|_| {
             std::fs::write(
                 &path,
-                format!("[Desktop Entry]\nType=Application\nName=Typeslip\nExec=\"{quoted}\" --background\nIcon=app.typeslip.linux\nX-GNOME-Autostart-enabled=true\n"),
+                format!("[Desktop Entry]\nType=Application\nName=Wtype\nExec=\"{quoted}\" --background\nIcon=app.wtype.linux\nX-GNOME-Autostart-enabled=true\n"),
             )
         })
         .map_err(|_| Error::Storage)
@@ -229,7 +229,7 @@ fn banner(app: &gtk::Application, title: &str, body: &str, recording: bool) {
 fn fatal(app: &gtk::Application, message: &str) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
-        .title("Typeslip — Startup error")
+        .title("Wtype — Startup error")
         .default_width(440)
         .default_height(180)
         .build();
@@ -602,7 +602,7 @@ impl App {
         self.ui.carriage.set(Mood::Listening);
         self.status("Listening…");
         self.bar(Command::Listening { hands_free: false });
-        self.banner("Typeslip · Listening", "Speak now.", true);
+        self.banner("Wtype · Listening", "Speak now.", true);
     }
 
     fn stop_recording(&self) {
@@ -637,11 +637,7 @@ impl App {
         self.ui.keys.press(false);
         self.status("Finishing the line…");
         self.bar(Command::Thinking);
-        self.banner(
-            "Typeslip · Transcribing",
-            "Processing your recording…",
-            false,
-        );
+        self.banner("Wtype · Transcribing", "Processing your recording…", false);
 
         let tx = self.tx.clone();
         std::thread::spawn(move || {
@@ -870,7 +866,7 @@ impl App {
                 message: "Microphone unavailable".into(),
             });
             self.banner(
-                "Typeslip · Microphone unavailable",
+                "Wtype · Microphone unavailable",
                 "Recording stopped.",
                 false,
             );
@@ -894,7 +890,7 @@ impl App {
             Message::TrayAvailable(available) => self.ui.tray_status.set_text(if available {
                 "Top-bar indicator connected."
             } else {
-                "No top-bar indicator on this desktop. Reopen Typeslip from the app launcher."
+                "No top-bar indicator on this desktop. Reopen Wtype from the app launcher."
             }),
             Message::ModelFolder(path) => self.ui.model_dir.set_text(&path),
             Message::Ollama(found) => self.use_model(found),
@@ -944,7 +940,7 @@ impl App {
                 };
                 if current {
                     self.status("Polishing…");
-                    self.banner("Typeslip · Polishing", "Applying your preferences…", false);
+                    self.banner("Wtype · Polishing", "Applying your preferences…", false);
                 }
             }
             Message::Done(id, result) => self.finish(id, result),
@@ -1121,7 +1117,7 @@ impl App {
         let program = std::env::current_exe()
             .ok()
             .and_then(|p| p.to_str().map(str::to_owned))
-            .unwrap_or_else(|| "typeslip".into());
+            .unwrap_or_else(|| "wtype-voice".into());
         button.clipboard().set_text(&format!("{program} {flag}"));
         button.set_label("Copied ✓");
     }
@@ -1234,7 +1230,7 @@ impl App {
                     let _ = tx.send(Message::Reading(generation, text.into(), done));
                     !cancelled.load(Ordering::Acquire)
                 })?;
-                // Words in a recording are not commands to Typeslip.
+                // Words in a recording are not commands to Wtype.
                 let polished = polish::polish(
                     &text,
                     &polish::Options {
@@ -1385,11 +1381,7 @@ impl App {
                 self.ui.page.clear();
                 self.status(&message);
                 self.bar(Command::Error { message });
-                return self.banner(
-                    "Typeslip · Dictation failed",
-                    "Open Typeslip for details.",
-                    false,
-                );
+                return self.banner("Wtype · Dictation failed", "Open Wtype for details.", false);
             }
         };
         let Finished {
@@ -1412,7 +1404,7 @@ impl App {
             self.state.borrow_mut().last = Some(outcome.text.clone());
         }
         if matches!(delivered, Delivered::Kept) && outcome.warning.is_none() {
-            // Dictating into one of Typeslip's own boxes.
+            // Dictating into one of Wtype's own boxes.
             if self.on_notes() && self.notes_path.is_some() {
                 self.insert_note(&outcome.text);
             } else if let Some(view) = gtk::prelude::GtkWindowExt::focus(&self.ui.window)
@@ -1429,7 +1421,7 @@ impl App {
             Delivered::Inserted => ("Inserted", "Inserted into your app"),
             Delivered::Copied => ("Copied · Ctrl+V", "Copied. Press Ctrl+V to paste"),
             Delivered::NoClipboard => (
-                "Open Typeslip",
+                "Open Wtype",
                 "Could not copy. Install xclip; the text is on the page",
             ),
             Delivered::Unconfirmed => (
@@ -1444,9 +1436,9 @@ impl App {
                 self.status(warning);
                 self.bar(Command::Error {
                     message: if edited {
-                        "Edit failed. Open Typeslip"
+                        "Edit failed. Open Wtype"
                     } else {
-                        "Polish failed. Open Typeslip"
+                        "Polish failed. Open Wtype"
                     }
                     .into(),
                 });
@@ -1457,7 +1449,7 @@ impl App {
                 self.bar(Command::Done {
                     message: format!("{short} · {seconds:.2} s"),
                 });
-                self.banner("Typeslip", long, false);
+                self.banner("Wtype", long, false);
                 if !edited {
                     self.record(&outcome.text, speaking_seconds, wait);
                 }
@@ -1528,7 +1520,7 @@ impl App {
         };
         match &archived {
             Some(Err(e)) => self.status(&e.to_string()),
-            _ => self.status("Remembered. Typeslip will write it that way from now on."),
+            _ => self.status("Remembered. Wtype will write it that way from now on."),
         }
         if archived.is_some() {
             self.refresh_history();
@@ -2215,7 +2207,7 @@ impl App {
                 if stack.visible_child_name().as_deref() == Some("settings") {
                     let tx = this.tx.clone();
                     std::thread::spawn(move || {
-                        let _ = tx.send(Message::Devices(typeslip::audio::devices()));
+                        let _ = tx.send(Message::Devices(wtype_voice::audio::devices()));
                     });
                 }
             }
@@ -2341,12 +2333,12 @@ impl App {
             }
             if this.state.borrow().config.run_in_background {
                 window.set_visible(false);
-                let n = gtk::gio::Notification::new("Typeslip is still running");
+                let n = gtk::gio::Notification::new("Wtype is still running");
                 n.set_body(Some(
-                    "Your talk key still works. Open Typeslip from the launcher.",
+                    "Your talk key still works. Open Wtype from the launcher.",
                 ));
                 n.set_default_action("app.show-result");
-                n.add_button("Quit Typeslip", "app.quit");
+                n.add_button("Quit Wtype", "app.quit");
                 this.app.send_notification(Some("background"), &n);
             } else {
                 this.app.activate_action("quit", None);

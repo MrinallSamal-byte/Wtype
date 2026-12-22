@@ -4,7 +4,7 @@ use std::{
     thread,
     time::Duration,
 };
-use typeslip::{
+use wtype_voice::{
     config::Config,
     pipeline,
     provider::{HttpProvider, Provider},
@@ -161,7 +161,7 @@ fn timeout_is_bounded_and_the_next_request_can_recover() {
     let started = std::time::Instant::now();
     assert!(matches!(
         provider.transcribe(vec![0]),
-        Err(typeslip::Error::Network)
+        Err(wtype_voice::Error::Network)
     ));
     assert!(started.elapsed() < Duration::from_secs(4));
     assert_eq!(provider.transcribe(vec![0]).unwrap(), "Synthetic recovery");
@@ -194,7 +194,7 @@ fn oversized_response_is_rejected_before_json_parsing() {
     .unwrap();
     assert!(matches!(
         provider.transcribe(vec![0]),
-        Err(typeslip::Error::Response)
+        Err(wtype_voice::Error::Response)
     ));
     server.join().unwrap();
 }

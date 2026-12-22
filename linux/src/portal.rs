@@ -14,7 +14,7 @@ static SESSION_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const DEST: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
-pub const APP_ID: &str = "app.typeslip.linux";
+pub const APP_ID: &str = "app.wtype.linux";
 type Dict = HashMap<String, OwnedVariant>;
 type Shortcut = (String, Dict);
 
@@ -38,10 +38,10 @@ pub enum Failure {
 impl Failure {
     pub fn message(self) -> &'static str {
         match self {
-            Self::Unavailable => "This desktop has no global shortcuts. In its keyboard settings, bind a key to “typeslip --toggle” instead.",
-            Self::Identity => "The desktop could not identify Typeslip. Install its desktop entry and enable shortcuts again.",
-            Self::Session => "The desktop rejected the shortcut session. Check that Typeslip is installed with its desktop entry, then enable again.",
-            Self::Binding => "The desktop could not bind the shortcuts. Check Typeslip's desktop entry and choose unused combinations, then enable again.",
+            Self::Unavailable => "This desktop has no global shortcuts. In its keyboard settings, bind a key to “wtype-voice --toggle” instead.",
+            Self::Identity => "The desktop could not identify Wtype. Install its desktop entry and enable shortcuts again.",
+            Self::Session => "The desktop rejected the shortcut session. Check that Wtype is installed with its desktop entry, then enable again.",
+            Self::Binding => "The desktop could not bind the shortcuts. Check Wtype's desktop entry and choose unused combinations, then enable again.",
             Self::Denied => "Shortcut approval was cancelled or denied. You can enable shortcuts again when ready.",
             Self::Timeout => "The desktop did not finish shortcut registration in time. Try enabling shortcuts again.",
             Self::InvalidBindings => "The desktop did not provide two distinct shortcuts. Enable again and choose different bindings.",
@@ -66,7 +66,7 @@ pub enum Stage {
 impl Stage {
     pub fn message(self) -> &'static str {
         match self {
-            Self::Identity => "Identifying Typeslip with the desktop portal…",
+            Self::Identity => "Identifying Wtype with the desktop portal…",
             Self::Session => "Creating the desktop shortcut session…",
             Self::Approval => {
                 "Waiting for desktop approval. Assign both shortcuts and finish the desktop dialog."
@@ -212,7 +212,7 @@ pub async fn run(
         .as_str()
         .trim_start_matches(':')
         .replace('.', "_");
-    let session_path = format!("/org/freedesktop/portal/desktop/session/{sender}/typeslip");
+    let session_path = format!("/org/freedesktop/portal/desktop/session/{sender}/wtype");
     let create_path = format!("/org/freedesktop/portal/desktop/request/{sender}/create");
     let bind_path = format!("/org/freedesktop/portal/desktop/request/{sender}/bind");
     let work = async {
@@ -251,7 +251,7 @@ pub async fn run(
             .map_err(|_| Failure::Unavailable)?;
         let options = Dict::from([
             ("handle_token".into(), value("create")),
-            ("session_handle_token".into(), value("typeslip")),
+            ("session_handle_token".into(), value("wtype")),
         ]);
         notify(Notice::Progress(Stage::Session));
         let handle: OwnedObjectPath = p

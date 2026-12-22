@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 use tokio::sync::{mpsc, oneshot};
-use typeslip::{
+use wtype_voice::{
     portal::{self, Bindings, Failure, Notice, Timeouts},
     shortcuts::Event,
 };
@@ -134,7 +134,7 @@ impl MockPortal {
             .trim_start_matches(':')
             .replace('.', "_");
         let request = format!("/org/freedesktop/portal/desktop/request/{sender}/create");
-        let session = format!("/org/freedesktop/portal/desktop/session/{sender}/typeslip");
+        let session = format!("/org/freedesktop/portal/desktop/session/{sender}/wtype");
         *self.path.lock().unwrap() = session.clone();
         conn.object_server()
             .at(
@@ -181,7 +181,7 @@ impl MockPortal {
         let request = session
             .as_str()
             .replace("/session/", "/request/")
-            .trim_end_matches("typeslip")
+            .trim_end_matches("wtype")
             .to_owned()
             + "bind";
         conn.object_server()
@@ -224,7 +224,7 @@ struct Harness {
 impl Harness {
     async fn new(mode: Mode) -> Self {
         assert_eq!(
-            std::env::var("TYPESLIP_PORTAL_TEST").as_deref(),
+            std::env::var("WTYPE_PORTAL_TEST").as_deref(),
             Ok("1"),
             "Use the isolated test runner"
         );

@@ -6,7 +6,7 @@ use super::{
     paper::{self, Page},
 };
 use gtk::{prelude::*, Orientation};
-use typeslip::{config::Config, polish::Style};
+use wtype_voice::{config::Config, polish::Style};
 
 pub const ENGINES: [&str; 2] = ["local", "cloud"];
 pub const DELIVERIES: [&str; 3] = ["paste", "type", "copy"];
@@ -327,7 +327,7 @@ fn header(window: &gtk::ApplicationWindow, stack: &gtk::Stack) {
     let brand = row(8);
     brand.set_margin_start(8);
     brand.append(&mark());
-    let word = gtk::Label::new(Some("typeslip"));
+    let word = gtk::Label::new(Some("wtype"));
     word.add_css_class("wordmark");
     brand.append(&word);
     header.pack_start(&brand);
@@ -373,7 +373,7 @@ fn header(window: &gtk::ApplicationWindow, stack: &gtk::Stack) {
 
     let quit = stamp("Quit");
     quit.set_action_name(Some("app.quit"));
-    quit.set_tooltip_text(Some("Stop Typeslip and its shortcut"));
+    quit.set_tooltip_text(Some("Stop Wtype and its shortcut"));
     header.pack_end(&quit);
     window.set_titlebar(Some(&header));
 }
@@ -381,11 +381,11 @@ fn header(window: &gtk::ApplicationWindow, stack: &gtk::Stack) {
 pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
-        .title("Typeslip")
+        .title("Wtype")
         .default_width(760)
         .default_height(760)
         .build();
-    window.add_css_class("typeslip");
+    window.add_css_class("wtype");
     let stack = gtk::Stack::new();
     stack.set_hexpand(true);
     stack.set_vexpand(true);
@@ -400,7 +400,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     note.add_css_class("note");
     note.append(&styled("To get started", &["title"]));
     let model_step = Step::new(&note, "1", "Find the speech model", "Choose folder");
-    let typing_step = Step::new(&note, "2", "Let Typeslip type for you", "Allow typing");
+    let typing_step = Step::new(&note, "2", "Let Wtype type for you", "Allow typing");
     let shortcut_step = Step::new(&note, "3", "Pick your talk key", "Set shortcut");
     let try_step = Step::new(&note, "4", "Say your first sentence", "");
     home.append(&note);
@@ -465,7 +465,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         e.update_property(&[gtk::accessible::Property::Label(placeholder)]);
         e
     };
-    let fix_heard = part("Typeslip wrote…");
+    let fix_heard = part("Wtype wrote…");
     let fix_written = part("It should be…");
     let fix_save = stamp("Remember");
     fix_save.add_css_class("go");
@@ -545,7 +545,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         &stack,
         "words",
         "Your words",
-        "Teach Typeslip names it gets wrong, and phrases you say often.",
+        "Teach Wtype names it gets wrong, and phrases you say often.",
     );
     section(&dictionary, "DICTIONARY");
     dictionary.append(&styled(
@@ -715,7 +715,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         &config.toggle_shortcut,
     );
     more.append(&styled(
-        "Your desktop may keep an earlier choice; change it in its keyboard settings. You can also bind “typeslip --toggle” to any key.",
+        "Your desktop may keep an earlier choice; change it in its keyboard settings. You can also bind “wtype-voice --toggle” to any key.",
         &["small", "soft"],
     ));
     section(&more, "CLOUD AND AI POLISH");

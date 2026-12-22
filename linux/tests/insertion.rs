@@ -9,7 +9,7 @@ use std::{
     },
     time::Duration,
 };
-use typeslip::insertion::{Delivery, Integration};
+use wtype_voice::insertion::{Delivery, Integration};
 use zbus::{
     wire::{OwnedObjectPath, OwnedVariant},
     Connection, Proxy,
@@ -17,7 +17,7 @@ use zbus::{
 type Ref = (String, OwnedObjectPath);
 const FIELD: &str = "/synthetic/field";
 const WINDOW: &str = "/synthetic/window";
-const SERVICE: &str = "app.typeslip.SyntheticField";
+const SERVICE: &str = "app.wtype.SyntheticField";
 fn path(p: &str) -> OwnedObjectPath {
     p.try_into().unwrap()
 }
@@ -171,7 +171,7 @@ impl Editable {
     }
 }
 struct Control(Shared, Arc<AtomicBool>);
-#[zbus::interface(name = "app.typeslip.SyntheticControl")]
+#[zbus::interface(name = "app.wtype.SyntheticControl")]
 impl Control {
     fn reset(&self, mode: u32) {
         *self.0.lock().unwrap() = Data {
@@ -217,10 +217,10 @@ impl Control {
 #[test]
 #[ignore = "Private bus fixture, launched by integration test"]
 fn fixture() {
-    if std::env::var("TYPESLIP_ATSPI_FIXTURE").as_deref() != Ok("1") {
+    if std::env::var("WTYPE_ATSPI_FIXTURE").as_deref() != Ok("1") {
         return;
     }
-    assert_eq!(std::env::var("TYPESLIP_DESKTOP_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("WTYPE_DESKTOP_TEST").as_deref(), Ok("1"));
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -257,11 +257,11 @@ impl Drop for Child {
 #[test]
 #[ignore = "Run with tests/run_desktop.py on a private bus"]
 fn guarded_cross_process_insertion() {
-    assert_eq!(std::env::var("TYPESLIP_DESKTOP_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("WTYPE_DESKTOP_TEST").as_deref(), Ok("1"));
     let _child = Child(
         Command::new(std::env::current_exe().unwrap())
             .args(["--ignored", "--exact", "fixture", "--nocapture"])
-            .env("TYPESLIP_ATSPI_FIXTURE", "1")
+            .env("WTYPE_ATSPI_FIXTURE", "1")
             .stdout(Stdio::null())
             .spawn()
             .unwrap(),
@@ -276,7 +276,7 @@ fn guarded_cross_process_insertion() {
                 &connection,
                 SERVICE,
                 "/Control",
-                "app.typeslip.SyntheticControl",
+                "app.wtype.SyntheticControl",
             )
             .await
             .unwrap();

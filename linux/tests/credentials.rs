@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use typeslip::{
+use wtype_voice::{
     config::Config,
     credentials::{self, Store},
     Error, Result,

@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use typeslip::tray::{self, Action};
+use wtype_voice::tray::{self, Action};
 use zbus::{
     wire::{OwnedObjectPath, OwnedVariant},
     Proxy,
@@ -25,7 +25,7 @@ impl Watcher {
 #[test]
 #[ignore = "Run with tests/run_desktop.py"]
 fn tray_registration_menu_actions_and_cleanup() {
-    assert_eq!(std::env::var("TYPESLIP_DESKTOP_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("WTYPE_DESKTOP_TEST").as_deref(), Ok("1"));
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

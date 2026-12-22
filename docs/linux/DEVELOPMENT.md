@@ -40,15 +40,15 @@ execution environment; never replace them with live-provider calls.
 ## Local build without system package installation
 
 During initial development, missing Ubuntu development `.deb` packages were
-obtained with `apt-get download` into `/tmp/typeslip-native-deps` and extracted using
+obtained with `apt-get download` into `/tmp/wtype-voice-native-deps` and extracted using
 `dpkg-deb -x` into `sysroot/`. Only build metadata/headers/linker symlinks are used;
 installed runtime libraries provide actual code. Dangling relative linker symlinks
 were pointed at matching installed runtime sonames in this temporary directory.
 This is a development workaround, not a distribution or reproducible baseline SDK.
 
 ```sh
-export PKG_CONFIG_PATH=/tmp/typeslip-native-deps/sysroot/usr/lib/x86_64-linux-gnu/pkgconfig:/tmp/typeslip-native-deps/sysroot/usr/share/pkgconfig
-export LIBRARY_PATH=/tmp/typeslip-native-deps/sysroot/usr/lib/x86_64-linux-gnu
+export PKG_CONFIG_PATH=/tmp/wtype-voice-native-deps/sysroot/usr/lib/x86_64-linux-gnu/pkgconfig:/tmp/wtype-voice-native-deps/sysroot/usr/share/pkgconfig
+export LIBRARY_PATH=/tmp/wtype-voice-native-deps/sysroot/usr/lib/x86_64-linux-gnu
 cargo build --locked
 ```
 
@@ -58,7 +58,7 @@ Use normal distro dev packages for release builders.
 ## Troubleshooting
 
 Automatic insertion is opt-in in Settings. Focus the target after enabling it, then
-use the global shortcut; the Record button focuses Typeslip and therefore uses manual
+use the global shortcut; the Record button focuses Wtype and therefore uses manual
 Copy. Keep focus/text/caret unchanged. AT-SPI (`at-spi2-core`) and a cooperating
 application are required. Brave and sandboxed browser fields need separate validation;
 no system accessibility setting is changed automatically. Closing hides the window

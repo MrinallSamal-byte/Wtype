@@ -4,7 +4,7 @@ use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
-use typeslip::{capture::Capture, portal, shortcuts::Event};
+use wtype_voice::{capture::Capture, portal, shortcuts::Event};
 
 fn microphone() -> Result<(), &'static str> {
     let capture = Capture::start("").map_err(|_| "Microphone worker could not start.")?;

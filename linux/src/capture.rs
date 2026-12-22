@@ -88,7 +88,7 @@ impl Capture {
         let (stop, commands) = mpsc::channel();
         let (send, result) = mpsc::channel();
         std::thread::Builder::new()
-            .name("typeslip-capture".into())
+            .name("wtype-voice-capture".into())
             .spawn(move || {
                 let (device, _lease) = factory();
                 if worker_status.cancelled.load(Ordering::Acquire) {

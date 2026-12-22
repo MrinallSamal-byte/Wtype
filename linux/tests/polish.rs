@@ -1,4 +1,4 @@
-use typeslip::{
+use wtype_voice::{
     audio_dsp::{resample, resample_more, Segmenter, RATE},
     polish::{polish, Options, Snippet, Style},
 };
@@ -148,7 +148,7 @@ fn pauses_split_speech_and_silence_does_not() {
 
 #[test]
 fn a_correction_becomes_a_dictionary_line_and_fixes_the_page() {
-    use typeslip::polish::{correction, learn, replace_phrase};
+    use wtype_voice::polish::{correction, learn, replace_phrase};
     let line = correction(" super base. ", "Supabase").unwrap();
     assert_eq!(line, "super base => Supabase");
     assert_eq!(correction("same", "same"), None);

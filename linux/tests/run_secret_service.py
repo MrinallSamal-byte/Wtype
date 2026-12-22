@@ -11,17 +11,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def inside():
-    if os.environ.get('TYPESLIP_SECRET_TEST') != '1':
+    if os.environ.get('WTYPE_SECRET_TEST') != '1':
         raise SystemExit('Use the outer isolated test runner')
     scratch = Path(os.environ['XDG_RUNTIME_DIR'])
-    if not scratch.name.startswith('typeslip-secret-test-'):
+    if not scratch.name.startswith('wtype-voice-secret-test-'):
         raise SystemExit('Private runtime directory is required')
     daemon = subprocess.Popen([
         'gnome-keyring-daemon', '--foreground', '--unlock', '--components=secrets',
         '--control-directory=' + str(scratch / 'keyring-control'),
     ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        daemon.stdin.write(b'typeslip-synthetic-test-password')
+        daemon.stdin.write(b'wtype-voice-synthetic-test-password')
         daemon.stdin.close()
         return subprocess.run([
             'cargo', 'test', '--locked', '--offline', '--manifest-path', str(ROOT / 'Cargo.toml'),
@@ -39,12 +39,12 @@ def inside():
 def main():
     if sys.argv[1:] == ['--inside']:
         return inside()
-    with tempfile.TemporaryDirectory(prefix='typeslip-secret-test-') as scratch:
+    with tempfile.TemporaryDirectory(prefix='wtype-voice-secret-test-') as scratch:
         env = os.environ.copy()
         for key in list(env):
             if key.startswith('DBUS_') or key.startswith('GNOME_KEYRING_') or key in ['WAYLAND_DISPLAY', 'DISPLAY']:
                 env.pop(key, None)
-        env.update(TYPESLIP_SECRET_TEST='1', XDG_RUNTIME_DIR=scratch,
+        env.update(WTYPE_SECRET_TEST='1', XDG_RUNTIME_DIR=scratch,
                    XDG_CONFIG_HOME=scratch+'/config', XDG_DATA_HOME=scratch+'/data',
                    XDG_CACHE_HOME=scratch+'/cache', XDG_STATE_HOME=scratch+'/state')
         process = subprocess.Popen([

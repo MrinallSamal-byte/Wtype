@@ -230,18 +230,22 @@ pub fn app_path(kind: &str, fallback: &str, file: &str) -> Result<PathBuf> {
     if !root.is_absolute() {
         return Err(Error::Storage);
     }
-    Ok(root.join("typeslip").join(file))
+    Ok(root.join("wtype-voice").join(file))
 }
-/// The app was first called Notype. Move its folder to the new name, once, so
-/// settings, notes and statistics come along.
+/// The app has been called Notype and Typeslip. Move that folder to the current
+/// name, once, so settings, notes and statistics come along.
 pub fn adopt_old_folder(root: &Path) -> bool {
-    let (old, new) = (root.join("notype"), root.join("typeslip"));
-    if !old.is_dir() || new.exists() || fs::rename(&old, &new).is_err() {
-        return false;
+    let new = root.join("wtype-voice");
+    let moved = !new.exists()
+        && ["typeslip", "notype"].iter().any(|old| {
+            let old = root.join(old);
+            old.is_dir() && fs::rename(old, &new).is_ok()
+        });
+    if moved {
+        // Permission to type was granted to the old name and cannot be reused.
+        let _ = fs::remove_file(new.join("typing.token"));
     }
-    // Permission to type was granted to the old name and cannot be reused.
-    let _ = fs::remove_file(new.join("typing.token"));
-    true
+    moved
 }
 /// [`adopt_old_folder`] for the settings and data folders.
 pub fn adopt_old_data() {
@@ -266,7 +270,7 @@ pub fn atomic_save(path: &Path, bytes: &[u8]) -> Result<()> {
     let meta = fs::symlink_metadata(parent).map_err(|_| Error::Storage)?;
     if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
         return Err(Error::Invalid(
-            "Typeslip's data directory must be private (mode 0700).",
+            "Wtype's data directory must be private (mode 0700).",
         ));
     }
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|_| Error::Storage)?;

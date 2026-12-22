@@ -1,6 +1,6 @@
 #![cfg(feature = "desktop")]
 //! Keyboard delivery against a synthetic RemoteDesktop portal on a private bus:
-//! `TYPESLIP_PORTAL_TEST=1 dbus-run-session --config-file=tests/session-bus.conf \
+//! `WTYPE_PORTAL_TEST=1 dbus-run-session --config-file=tests/session-bus.conf \
 //!  -- cargo test --test typer -- --ignored`
 //! Only the typing method is used, so no clipboard is read or written.
 
@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-use typeslip::typer::{keysym, Method, State, Typer};
+use wtype_voice::typer::{keysym, Method, State, Typer};
 use zbus::{
     wire::{OwnedObjectPath, OwnedVariant, Variant},
     Connection,
@@ -132,9 +132,9 @@ fn wait_ready(typer: &Typer) {
 }
 
 #[tokio::test]
-#[ignore = "Run only on a private D-Bus with TYPESLIP_PORTAL_TEST=1"]
+#[ignore = "Run only on a private D-Bus with WTYPE_PORTAL_TEST=1"]
 async fn permission_is_remembered_and_text_is_typed_as_keys() {
-    assert_eq!(std::env::var("TYPESLIP_PORTAL_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("WTYPE_PORTAL_TEST").as_deref(), Ok("1"));
     let log = Arc::new(Mutex::new(Log::default()));
     let _service = zbus::connection::Builder::session()
         .name("org.freedesktop.portal.Desktop")

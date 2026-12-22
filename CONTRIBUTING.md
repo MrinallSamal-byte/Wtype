@@ -1,4 +1,4 @@
-# Contributing to Typeslip
+# Contributing to Wtype
 
 Bug reports and pull requests are welcome. Work on a branch and keep each change
 small.

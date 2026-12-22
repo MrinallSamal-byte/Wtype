@@ -1,4 +1,4 @@
-# Typeslip
+# Wtype
 
 **Offline voice typing for Linux.** Hold a key, talk, let go, and your words are
 typed where the cursor is. Speech is recognised on your own computer: no account,
@@ -6,7 +6,7 @@ no word limit, no telemetry.
 
 by **Mrinall Samal**
 
-![The floating slip while listening, and stamped once the text is typed](docs/images/typeslip-slip.png)
+![The floating slip while listening, and stamped once the text is typed](docs/images/wtype-slip.png)
 
 ## Features
 
@@ -74,10 +74,10 @@ sudo pacman -S --needed git curl base-devel gtk4 alsa-lib dbus onnxruntime-cpu x
 Ubuntu 24.04 and others without a package: download an
 [ONNX Runtime release](https://github.com/microsoft/onnxruntime/releases) (1.17
 or newer) and copy its `lib/libonnxruntime.so.*` file into
-`~/.local/share/typeslip/runtime/`.
+`~/.local/share/wtype-voice/runtime/`.
 
 On Cinnamon, XFCE, MATE, i3 and other X11 desktops add `xdotool`; on Sway or
-Hyprland add `wtype`. They let Typeslip type into other apps there.
+Hyprland add the `wtype` typing tool. They let Wtype type into other apps there.
 
 Download the speech model (about 670 MB, once):
 
@@ -93,7 +93,7 @@ Then, from a copy of this repository:
 cd linux && ./install.sh "$HOME/parakeet"
 ```
 
-Open **Typeslip** from your app launcher and follow the getting-started note.
+Open **Wtype** from your app launcher and follow the getting-started note.
 Remove it with `./install.sh --uninstall`.
 
 ## Keys
@@ -104,9 +104,9 @@ command for you):
 
 | Command | Does |
 | --- | --- |
-| `typeslip --toggle` | Start or finish dictation |
-| `typeslip --paste-last` | Paste the last dictation again |
-| `typeslip --edit-selection` | Change the highlighted text by voice |
+| `wtype-voice --toggle` | Start or finish dictation |
+| `wtype-voice --paste-last` | Paste the last dictation again |
+| `wtype-voice --edit-selection` | Change the highlighted text by voice |
 
 ## Privacy
 
@@ -120,11 +120,11 @@ Early. Recognition and the window are covered by automated tests and tried with
 synthetic speech, on one machine: Ubuntu 26.04, GNOME, x86_64. The other systems
 above have not been tried, and neither has ARM. Global shortcuts, typing into
 other apps and reading highlighted text still need testing on real desktops.
-Where a desktop has no global shortcuts, bind `typeslip --toggle` to a key.
+Where a desktop has no global shortcuts, bind `wtype-voice --toggle` to a key.
 
 ## Credits and license
 
-Typeslip is based on [Notype](https://github.com/nishant-Tiwari24/notype) by
+Wtype is based on [Notype](https://github.com/nishant-Tiwari24/notype) by
 Nishant Tiwari and its contributors, which began as a fork of
 [FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta.
 

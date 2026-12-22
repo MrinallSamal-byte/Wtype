@@ -18,10 +18,10 @@ type Dispatch = Arc<dyn Fn(Action) + Send + Sync>;
 type Properties = HashMap<String, OwnedVariant>;
 type Layout = (i32, Properties, Vec<OwnedVariant>);
 const ITEMS: [(i32, &str, Action); 5] = [
-    (1, "Open Typeslip", Action::Open),
+    (1, "Open Wtype", Action::Open),
     (2, "Start / stop dictation", Action::Toggle),
     (3, "Cancel dictation", Action::Cancel),
-    (4, "Quit Typeslip", Action::Quit),
+    (4, "Quit Wtype", Action::Quit),
     (5, "Paste last dictation", Action::PasteLast),
 ];
 fn value(text: &str) -> OwnedVariant {
@@ -153,11 +153,11 @@ impl Item {
     }
     #[zbus(property)]
     fn id(&self) -> &str {
-        "typeslip"
+        "wtype"
     }
     #[zbus(property)]
     fn title(&self) -> &str {
-        "Typeslip"
+        "Wtype"
     }
     #[zbus(property)]
     fn status(&self) -> &str {
@@ -208,7 +208,7 @@ impl Item {
         (
             "audio-input-microphone".into(),
             Vec::new(),
-            "Typeslip".into(),
+            "Wtype".into(),
             "Voice dictation".into(),
         )
     }

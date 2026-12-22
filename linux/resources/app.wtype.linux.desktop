@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Typeslip
+Name=Wtype
 Comment=Private voice dictation that works offline
-Exec=typeslip
-Icon=app.typeslip.linux
+Exec=wtype-voice
+Icon=app.wtype.linux
 Terminal=false
 Categories=Utility;Accessibility;
 Keywords=dictation;speech;transcription;
