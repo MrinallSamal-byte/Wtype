@@ -38,7 +38,7 @@ pub enum Failure {
 impl Failure {
     pub fn message(self) -> &'static str {
         match self {
-            Self::Unavailable => "This desktop does not expose GlobalShortcuts. Use Record, or check your desktop portal installation.",
+            Self::Unavailable => "This desktop has no global shortcuts. In its keyboard settings, bind a key to “typeslip --toggle” instead.",
             Self::Identity => "The desktop could not identify Typeslip. Install its desktop entry and enable shortcuts again.",
             Self::Session => "The desktop rejected the shortcut session. Check that Typeslip is installed with its desktop entry, then enable again.",
             Self::Binding => "The desktop could not bind the shortcuts. Check Typeslip's desktop entry and choose unused combinations, then enable again.",

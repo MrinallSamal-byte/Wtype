@@ -77,9 +77,26 @@ if [ -n "$model" ]; then
     ln -sfn "$(realpath "$model")" "$data/typeslip/models/$model_name"
 fi
 
-for tool in xclip; do
-    command -v "$tool" >/dev/null 2>&1 || echo "Note: install $tool for instant paste (typing still works)."
+want() {
+    command -v "$1" >/dev/null 2>&1 || echo "Note: install $1 $2."
+}
+want xclip "to copy and paste text"
+want ffmpeg "to transcribe audio and video files"
+if [ "${XDG_SESSION_TYPE:-}" = x11 ]; then
+    want xdotool "so text can be typed into other apps"
+fi
+case "${XDG_SESSION_TYPE:-}:$(echo "${XDG_CURRENT_DESKTOP:-}" | tr 'A-Z' 'a-z')" in
+    wayland:*gnome* | wayland:*kde*) ;;
+    wayland:*) want wtype "so text can be typed into other apps" ;;
+esac
+runtime=
+for library in "$data"/typeslip/runtime/libonnxruntime.so* /usr/lib/x86_64-linux-gnu/libonnxruntime.so* \
+    /usr/lib/aarch64-linux-gnu/libonnxruntime.so* /usr/lib64/libonnxruntime.so* \
+    /usr/lib/libonnxruntime.so* /usr/local/lib/libonnxruntime.so*; do
+    [ -e "$library" ] && runtime=$library
 done
+[ -n "$runtime" ] ||
+    echo "Note: ONNX Runtime 1.17 or newer is missing; speech will not be recognised. See the README."
 [ -d "$data/typeslip/models/$model_name" ] ||
     echo "Note: no speech model yet. Choose its folder inside Typeslip, or rerun: ./install.sh /path/to/$model_name"
 echo "Installed. Open Typeslip from your app launcher."

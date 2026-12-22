@@ -34,7 +34,7 @@ use typeslip::{
     shortcuts::{key_names, Action, Event, Session},
     stats::Stats,
     tray,
-    typer::{self, Method, Typer},
+    typer::{self, Method, Tool, Typer},
     Error, Result,
 };
 
@@ -101,6 +101,8 @@ struct State {
 }
 
 enum Delivered {
+    /// Nothing could put it on the clipboard.
+    NoClipboard,
     Nothing,
     Typed,
     Inserted,
@@ -370,7 +372,7 @@ pub fn build(app: &gtk::Application, background: bool) {
             s.bar.warm();
         }
         // Permissions granted before are restored without asking again.
-        if s.config.delivery != "copy" && s.token_path.exists() {
+        if s.config.delivery != "copy" && (s.token_path.exists() || Tool::available().is_some()) {
             s.typer = Some(Typer::start(s.token_path.clone()));
         }
     }
@@ -454,7 +456,9 @@ impl App {
     fn banner(&self, title: &str, body: &str, recording: bool) {
         let wanted = {
             let s = self.state.borrow();
-            s.config.recording_popup && !s.config.floating_bar
+            // The floating bar needs an X display; without one, use banners.
+            s.config.recording_popup
+                && (!s.config.floating_bar || std::env::var_os("DISPLAY").is_none())
         };
         if wanted {
             banner(&self.app, title, body, recording);
@@ -1038,6 +1042,12 @@ impl App {
             Phase::Idle => {}
             _ => return,
         }
+        if !typer::installed("xclip") {
+            self.status("Install xclip to edit highlighted text.");
+            return self.bar(Command::Error {
+                message: "Install xclip first".into(),
+            });
+        }
         let Some(text) = typer::highlighted_text() else {
             self.status("Highlight some text first, then press your edit key.");
             return self.bar(Command::Error {
@@ -1418,6 +1428,10 @@ impl App {
             Delivered::Typed => ("Typed", "Typed into your app"),
             Delivered::Inserted => ("Inserted", "Inserted into your app"),
             Delivered::Copied => ("Copied · Ctrl+V", "Copied. Press Ctrl+V to paste"),
+            Delivered::NoClipboard => (
+                "Open Typeslip",
+                "Could not copy. Install xclip; the text is on the page",
+            ),
             Delivered::Unconfirmed => (
                 "Check the app",
                 "Not sure it arrived. Check the app before pasting again",
@@ -1811,7 +1825,8 @@ impl App {
             false,
         );
         ui.note
-            .set_visible(!(model_ok && typing_ok && s.bindings.is_some() && tried));
+            // Desktops without global shortcuts never finish step three.
+            .set_visible(!(model_ok && typing_ok && tried));
 
         match &s.bindings {
             Some(b) => {
@@ -2515,6 +2530,6 @@ fn deliver(
     if typer::set_clipboard(&outcome.text) {
         Delivered::Copied
     } else {
-        Delivered::Kept
+        Delivered::NoClipboard
     }
 }

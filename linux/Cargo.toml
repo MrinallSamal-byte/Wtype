@@ -28,7 +28,7 @@ tokio = { version = "1", features = ["rt", "time", "macros", "sync"], optional =
 futures-util = { version = "0.3", optional = true }
 # On-device speech recognition. Loads the distribution's libonnxruntime at run
 # time, so no binary is downloaded while building.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"], optional = true }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-17"], optional = true }
 # The floating dictation bar is an XWayland override-redirect window.
 x11rb = { version = "0.13", optional = true }
 rustix = { version = "1", features = ["stdio"], optional = true }

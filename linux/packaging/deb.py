@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix='typeslip-package-') as scratch:
     (stage / 'DEBIAN/control').write_text(
         f'Package: typeslip\nVersion: {version}\nArchitecture: {arch}\n'
         'Maintainer: Mrinall Samal <maintainers@example.invalid>\n'
-        f'Depends: {depends}, libonnxruntime1.23 | libonnxruntime\nRecommends: xdg-desktop-portal, libasound2-plugins, at-spi2-core, xclip, ffmpeg\n'
+        f'Depends: {depends}, libonnxruntime1.23 | libonnxruntime1.21 | libonnxruntime\nRecommends: xdg-desktop-portal, libasound2-plugins, at-spi2-core, xclip, ffmpeg\nSuggests: xdotool, wtype\n'
         'Section: utils\nPriority: optional\n'
         'Description: Native Linux dictation client (development)\n'
         ' Direct providers, background dictation and optional accessibility insertion.\n'

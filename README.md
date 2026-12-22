@@ -49,11 +49,35 @@ Typing it into another app adds about 0.1–0.2 s.
 ## Install
 
 Developed on Ubuntu 26.04 with GNOME on Wayland. You need
-[Rust](https://rustup.rs) and:
+[Rust](https://rustup.rs) 1.89 or newer and a few packages.
+
+Ubuntu 26.04:
 
 ```bash
 sudo apt install git curl build-essential pkg-config libgtk-4-dev libasound2-dev libdbus-1-dev libonnxruntime1.23 xclip ffmpeg
 ```
+
+Debian 13 and Ubuntu 25.04 or 25.10: the same, with `libonnxruntime1.21`.
+
+Fedora 41 or newer:
+
+```bash
+sudo dnf install git curl gcc pkgconf-pkg-config gtk4-devel alsa-lib-devel dbus-devel onnxruntime xclip ffmpeg-free
+```
+
+Arch:
+
+```bash
+sudo pacman -S --needed git curl base-devel gtk4 alsa-lib dbus onnxruntime-cpu xclip ffmpeg
+```
+
+Ubuntu 24.04 and others without a package: download an
+[ONNX Runtime release](https://github.com/microsoft/onnxruntime/releases) (1.17
+or newer) and copy its `lib/libonnxruntime.so.*` file into
+`~/.local/share/typeslip/runtime/`.
+
+On Cinnamon, XFCE, MATE, i3 and other X11 desktops add `xdotool`; on Sway or
+Hyprland add `wtype`. They let Typeslip type into other apps there.
 
 Download the speech model (about 670 MB, once):
 
@@ -93,8 +117,10 @@ a remote provider yourself. The archive is off until you turn it on. Details:
 ## Status
 
 Early. Recognition and the window are covered by automated tests and tried with
-synthetic speech. Global shortcuts, typing into other apps and reading
-highlighted text still need more testing on real desktops.
+synthetic speech, on one machine: Ubuntu 26.04, GNOME, x86_64. The other systems
+above have not been tried, and neither has ARM. Global shortcuts, typing into
+other apps and reading highlighted text still need testing on real desktops.
+Where a desktop has no global shortcuts, bind `typeslip --toggle` to a key.
 
 ## Credits and license
 

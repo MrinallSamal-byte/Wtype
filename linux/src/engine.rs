@@ -38,29 +38,40 @@ fn runtime_library() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("ORT_DYLIB_PATH") {
         return Ok(path.into());
     }
-    // Newest versioned system library.
-    let mut found: Vec<PathBuf> = [
+    // A copy placed by the user wins, for distributions without a package.
+    // Otherwise the newest versioned system library.
+    let own = crate::config::app_path("XDG_DATA_HOME", ".local/share", "runtime").ok();
+    let system = [
         "/usr/lib/x86_64-linux-gnu",
         "/usr/lib/aarch64-linux-gnu",
         "/usr/lib64",
         "/usr/lib",
         "/usr/local/lib",
     ]
-    .iter()
-    .filter_map(|dir| std::fs::read_dir(dir).ok())
-    .flatten()
-    .flatten()
-    .map(|entry| entry.path())
-    .filter(|p| {
-        p.file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.starts_with("libonnxruntime.so"))
-    })
-    .collect();
-    found.sort();
-    found.pop().ok_or(Error::Invalid(
-        "ONNX Runtime is not installed. Install your distribution's libonnxruntime package.",
+    .map(PathBuf::from);
+    if let Some(library) = own.and_then(|dir| newest_runtime(&[dir])) {
+        return Ok(library);
+    }
+    newest_runtime(&system).ok_or(Error::Invalid(
+        "ONNX Runtime 1.17 or newer is needed. Install your distribution's libonnxruntime package.",
     ))
+}
+
+fn newest_runtime(folders: &[PathBuf]) -> Option<PathBuf> {
+    let mut found: Vec<PathBuf> = folders
+        .iter()
+        .filter_map(|dir| std::fs::read_dir(dir).ok())
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("libonnxruntime.so"))
+        })
+        .collect();
+    found.sort();
+    found.pop()
 }
 
 fn load_error<T>(_: T) -> Error {
@@ -100,7 +111,11 @@ fn environment() -> Result<&'static Environment> {
         return Ok(environment);
     }
     let environment = ort::init_from(runtime_library()?)
-        .map_err(load_error)?
+        .map_err(|_| {
+            Error::Invalid(
+                "The installed ONNX Runtime is too old or damaged. 1.17 or newer is needed.",
+            )
+        })?
         .with_telemetry(false)
         .build()
         .map_err(load_error)?;

@@ -79,6 +79,7 @@ impl Typer {
         let (requests, mut inbox) = queue::unbounded_channel::<Request>();
         let state = Arc::new(AtomicU8::new(State::Connecting as u8));
         let shared = state.clone();
+        let tool = Tool::available();
         std::thread::spawn(move || {
             let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -88,6 +89,14 @@ impl Typer {
                 return;
             };
             runtime.block_on(async {
+                if let Some(tool) = tool {
+                    shared.store(State::Ready as u8, Ordering::Release);
+                    while let Some(request) = inbox.recv().await {
+                        let sent = deliver_with_tool(tool, &request).await;
+                        let _ = request.done.send(sent);
+                    }
+                    return;
+                }
                 let session = tokio::time::timeout(APPROVAL, Session::open(&token_path)).await;
                 let Ok(Ok(session)) = session else {
                     shared.store(State::Unavailable as u8, Ordering::Release);
@@ -346,6 +355,118 @@ async fn request(
 fn read_token(path: &Path) -> Option<String> {
     let bytes = crate::config::read_bounded(std::fs::File::open(path).ok()?, 4096).ok()?;
     String::from_utf8(bytes).ok().filter(|s| !s.is_empty())
+}
+
+/// Keyboard tools for desktops without the RemoteDesktop portal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    /// Any X11 session.
+    Xdotool,
+    /// Sway, Hyprland and other wlroots compositors.
+    Wtype,
+}
+impl Tool {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Xdotool => "xdotool",
+            Self::Wtype => "wtype",
+        }
+    }
+    /// Which tool suits a session of this kind, if any.
+    pub fn suited(session_type: &str, desktop: &str) -> Option<Self> {
+        let desktop = desktop.to_ascii_lowercase();
+        match session_type {
+            "x11" => Some(Self::Xdotool),
+            // GNOME and KDE ignore wtype and offer the portal instead.
+            "wayland" if !desktop.contains("gnome") && !desktop.contains("kde") => {
+                Some(Self::Wtype)
+            }
+            _ => None,
+        }
+    }
+    /// The tool for this session, when it is installed.
+    pub fn available() -> Option<Self> {
+        let read = |name| std::env::var(name).unwrap_or_default();
+        let tool = Self::suited(&read("XDG_SESSION_TYPE"), &read("XDG_CURRENT_DESKTOP"))?;
+        installed(tool.name()).then_some(tool)
+    }
+    fn run(self, args: &[&str]) -> bool {
+        Command::new(self.name())
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+    fn paste(self) -> bool {
+        match self {
+            Self::Xdotool => self.run(&["key", "--clearmodifiers", "shift+Insert"]),
+            Self::Wtype => self.run(&["-M", "shift", "-k", "Insert", "-m", "shift"]),
+        }
+    }
+    fn enter(self) -> bool {
+        match self {
+            Self::Xdotool => self.run(&["key", "--clearmodifiers", "Return"]),
+            Self::Wtype => self.run(&["-k", "Return"]),
+        }
+    }
+    /// Type text; line breaks are Shift+Return so chats are not sent early.
+    fn type_text(self, text: &str) -> bool {
+        text.split('\n').enumerate().all(|(index, line)| {
+            let broken = index == 0
+                || match self {
+                    Self::Xdotool => self.run(&["key", "--clearmodifiers", "shift+Return"]),
+                    Self::Wtype => self.run(&["-M", "shift", "-k", "Return", "-m", "shift"]),
+                };
+            broken
+                && (line.is_empty()
+                    || match self {
+                        Self::Xdotool => {
+                            self.run(&["type", "--clearmodifiers", "--delay", "2", "--", line])
+                        }
+                        Self::Wtype => self.run(&["--", line]),
+                    })
+        })
+    }
+}
+
+/// Is a program of this name on the search path?
+pub fn installed(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
+}
+
+async fn deliver_with_tool(tool: Tool, request: &Request) -> bool {
+    // Let the keys that asked for this be released first.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let mut ok = true;
+    if !request.text.is_empty() {
+        let previous = match request.method {
+            Method::Paste => previous_clipboard(),
+            Method::Type => Previous::Nothing,
+        };
+        let paste = request.method == Method::Paste
+            && previous != Previous::Other
+            && set_clipboard(&request.text);
+        if paste {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            ok = tool.paste();
+            if let Previous::Text(previous) = previous {
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                    set_clipboard(&previous);
+                });
+            }
+        } else {
+            ok = tool.type_text(&request.text);
+        }
+    }
+    if ok && request.enter {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        ok = tool.enter();
+    }
+    ok
 }
 
 #[derive(PartialEq, Eq)]

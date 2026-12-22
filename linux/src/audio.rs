@@ -118,6 +118,9 @@ impl Recorder {
             cpal::SampleFormat::F32 => build!(f32, |s: &f32| *s),
             cpal::SampleFormat::I16 => build!(i16, |s: &i16| *s as f32 / 32768.0),
             cpal::SampleFormat::U16 => build!(u16, |s: &u16| (*s as f32 - 32768.0) / 32768.0),
+            cpal::SampleFormat::I32 => build!(i32, |s: &i32| (*s as f64 / 2_147_483_648.0) as f32),
+            cpal::SampleFormat::U8 => build!(u8, |s: &u8| (*s as f32 - 128.0) / 128.0),
+            cpal::SampleFormat::F64 => build!(f64, |s: &f64| *s as f32),
             _ => return Err(Error::Audio),
         }
         .map_err(|_| Error::Audio)?;
