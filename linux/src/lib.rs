@@ -1,5 +1,6 @@
 #[cfg(feature = "desktop")]
 pub mod audio;
+pub mod audio_dsp;
 pub mod config;
 pub mod credentials;
 pub mod history;
