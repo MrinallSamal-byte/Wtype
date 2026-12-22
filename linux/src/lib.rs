@@ -3,6 +3,8 @@ pub mod audio;
 pub mod audio_dsp;
 pub mod config;
 pub mod credentials;
+#[cfg(feature = "desktop")]
+pub mod engine;
 pub mod history;
 pub mod pipeline;
 pub mod polish;
