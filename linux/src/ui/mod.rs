@@ -10,7 +10,7 @@ use notype_linux::{
     audio::Tap,
     audio_dsp,
     capture::Capture,
-    config::{app_path, vocabulary, Config},
+    config::{app_path, atomic_save, read_bounded, vocabulary, Config},
     credentials, engine,
     history::History,
     insertion::{Delivery, Integration, Ticket},
@@ -44,6 +44,7 @@ use crate::overlay::{Bar, Command};
 const TAP: Duration = Duration::from_millis(350);
 /// How long without dictation before the speech model is released.
 const IDLE: Duration = Duration::from_secs(600);
+const NOTES_LIMIT: usize = 1_048_576;
 /// A cancelled recording is held in memory this long in case it was a mistake.
 const UNDO: Duration = Duration::from_secs(60);
 /// Warn this long before a recording reaches its limit.
@@ -139,6 +140,9 @@ struct App {
     state: RefCell<State>,
     tx: mpsc::Sender<Message>,
     pending_save: Cell<Option<Instant>>,
+    pending_notes: Cell<Option<Instant>>,
+    /// Unset when the saved note could not be read, so it is never overwritten.
+    notes_path: Option<PathBuf>,
     background: RefCell<Option<gtk::gio::ApplicationHoldGuard>>,
     tray_stop: RefCell<Option<tokio::sync::oneshot::Sender<()>>>,
 }
@@ -165,6 +169,15 @@ fn autostart_path() -> Option<PathBuf> {
             .parent()?
             .join("autostart/so.notype.linux.desktop"),
     )
+}
+/// The saved note, an empty one if there is none yet, or `None` if a file is
+/// there that cannot be read.
+fn load_notes(path: &std::path::Path) -> Option<String> {
+    match std::fs::File::open(path) {
+        Ok(file) => String::from_utf8(read_bounded(file, NOTES_LIMIT).ok()?).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
+        Err(_) => None,
+    }
 }
 fn set_autostart(enabled: bool) -> Result<()> {
     let path = autostart_path().ok_or(Error::Storage)?;
@@ -244,6 +257,13 @@ pub fn build(app: &gtk::Application, background: bool) {
     if history_broken {
         config.save_history = false;
     }
+    let (notes, notes_path) = match app_path("XDG_DATA_HOME", ".local/share", "notes.txt") {
+        Ok(path) => match load_notes(&path) {
+            Some(text) => (text, Some(path)),
+            None => (String::new(), None),
+        },
+        Err(_) => (String::new(), None),
+    };
     let local_ready = config.engine == "local"
         && engine::model_dir(&config.model_dir).is_ok_and(|d| engine::model_present(&d));
     // On-device dictation needs no setup at all.
@@ -304,6 +324,8 @@ pub fn build(app: &gtk::Application, background: bool) {
         }),
         tx,
         pending_save: Cell::new(None),
+        pending_notes: Cell::new(None),
+        notes_path,
         background: RefCell::new(None),
         tray_stop: RefCell::new(None),
     });
@@ -312,6 +334,13 @@ pub fn build(app: &gtk::Application, background: bool) {
     } else {
         "Ready."
     });
+    this.ui.notes.buffer().set_text(&notes);
+    if this.notes_path.is_none() {
+        this.ui.notes.set_editable(false);
+        this.ui.notes_live.set_text(
+            "Your saved note could not be read, so this page is locked to leave it untouched.",
+        );
+    }
     this.load_engine();
     this.connect();
     this.refresh_history();
@@ -369,6 +398,21 @@ pub fn build(app: &gtk::Application, background: bool) {
         this.tick();
         ticks = ticks.wrapping_add(1);
         if ticks.is_multiple_of(15) {
+            let dictate = if this.phase() == Phase::Recording {
+                "Finish"
+            } else {
+                "Dictate"
+            };
+            if this.ui.notes_dictate.label().as_deref() != Some(dictate) {
+                this.ui.notes_dictate.set_label(dictate);
+            }
+            if this
+                .pending_notes
+                .get()
+                .is_some_and(|at| at.elapsed() >= Duration::from_secs(1))
+            {
+                this.save_notes();
+            }
             this.rest_when_idle();
             this.forget_cancelled();
             this.refresh_setup();
@@ -531,7 +575,9 @@ impl App {
                 None
             };
         }
-        self.ui.stack.set_visible_child_name("home");
+        if !(self.on_notes() && self.ui.window.is_active()) {
+            self.ui.stack.set_visible_child_name("home");
+        }
         self.clear_page();
         self.ui.page.write("", true);
         self.ui.cancel.set_visible(true);
@@ -846,6 +892,7 @@ impl App {
                 };
                 if current {
                     self.ui.page.write(&text, true);
+                    self.ui.notes_live.set_text(&text);
                     self.bar(Command::Partial { text });
                 }
             }
@@ -892,6 +939,40 @@ impl App {
                 if generation != self.state.borrow().portal_generation => {}
             Message::Shortcut(_, notice) => self.shortcut(notice),
         }
+    }
+
+    fn save_notes(&self) {
+        self.pending_notes.set(None);
+        let Some(path) = &self.notes_path else {
+            return;
+        };
+        let text = views::contents(&self.ui.notes);
+        if text.len() > NOTES_LIMIT {
+            self.ui
+                .notes_live
+                .set_text("This note is too long to save. Move some of it elsewhere.");
+        } else if let Err(e) = atomic_save(path, text.as_bytes()) {
+            self.ui.notes_live.set_text(&e.to_string());
+        }
+    }
+
+    /// Put dictated words at the cursor, spaced from what is already there.
+    fn insert_note(&self, text: &str) {
+        let buffer = self.ui.notes.buffer();
+        buffer.delete_selection(true, true);
+        let mut before = buffer.iter_at_mark(&buffer.get_insert());
+        let space = before.backward_char()
+            && !before.char().is_whitespace()
+            && !text.starts_with(char::is_whitespace);
+        if space {
+            buffer.insert_at_cursor(" ");
+        }
+        buffer.insert_at_cursor(text);
+        self.ui.notes.scroll_mark_onscreen(&buffer.get_insert());
+    }
+
+    fn on_notes(&self) -> bool {
+        self.ui.stack.visible_child_name().as_deref() == Some("notes")
     }
 
     fn forget_cancelled(&self) {
@@ -1204,7 +1285,9 @@ impl App {
         }
         if matches!(delivered, Delivered::Kept) && outcome.warning.is_none() {
             // Dictating into one of Notype's own boxes.
-            if let Some(view) = gtk::prelude::GtkWindowExt::focus(&self.ui.window)
+            if self.on_notes() && self.notes_path.is_some() {
+                self.insert_note(&outcome.text);
+            } else if let Some(view) = gtk::prelude::GtkWindowExt::focus(&self.ui.window)
                 .and_downcast::<gtk::TextView>()
                 .filter(|v| v.is_editable() && *v != self.ui.selected)
             {
@@ -1314,6 +1397,9 @@ impl App {
 
     /// Controls as they are while nothing is being recorded.
     fn idle_controls(&self) {
+        if self.notes_path.is_some() {
+            self.ui.notes_live.set_text("");
+        }
         self.ui.cancel.set_visible(false);
         self.ui.keys.press(false);
     }
@@ -1891,9 +1977,10 @@ impl App {
             if modifiers.contains(gtk::gdk::ModifierType::CONTROL_MASK) {
                 let page = match key {
                     gtk::gdk::Key::_1 => Some("home"),
-                    gtk::gdk::Key::_2 => Some("history"),
-                    gtk::gdk::Key::_3 => Some("words"),
-                    gtk::gdk::Key::_4 => Some("settings"),
+                    gtk::gdk::Key::_2 => Some("notes"),
+                    gtk::gdk::Key::_3 => Some("history"),
+                    gtk::gdk::Key::_4 => Some("words"),
+                    gtk::gdk::Key::_5 => Some("settings"),
                     _ => None,
                 };
                 if let Some(page) = page {
@@ -1918,6 +2005,18 @@ impl App {
         on!(paste, connect_activate, |this, _, _| this.paste_last());
         self.app.add_action(&paste);
         on!(ui.undo, connect_clicked, |this, _| this.undo_cancel());
+        on!(ui.notes_dictate, connect_clicked, |this, _| manual(&this));
+        on!(ui.notes_copy, connect_clicked, |this, button| {
+            button
+                .clipboard()
+                .set_text(&views::contents(&this.ui.notes));
+        });
+        let weak = Rc::downgrade(self);
+        ui.notes.buffer().connect_changed(move |_| {
+            if let Some(this) = weak.upgrade() {
+                this.pending_notes.set(Some(Instant::now()));
+            }
+        });
 
         let show = gtk::gio::SimpleAction::new("show-result", None);
         on!(show, connect_activate, |this, _, _| {
@@ -2088,6 +2187,9 @@ impl App {
             if this.pending_save.get().is_some() {
                 this.autosave();
             }
+            if this.pending_notes.get().is_some() {
+                this.save_notes();
+            }
             if this.state.borrow().config.run_in_background {
                 window.set_visible(false);
                 let n = gtk::gio::Notification::new("Notype is still running");
@@ -2197,6 +2299,9 @@ impl App {
     }
 
     fn shutdown(&self) {
+        if self.pending_notes.get().is_some() {
+            self.save_notes();
+        }
         if self.pending_save.get().is_some() {
             self.autosave();
         }

@@ -243,6 +243,11 @@ pub struct Ui {
     pub selected: gtk::TextView,
     pub context: gtk::TextView,
 
+    pub notes: gtk::TextView,
+    pub notes_dictate: gtk::Button,
+    pub notes_copy: gtk::Button,
+    pub notes_live: gtk::Label,
+
     pub history_search: gtk::SearchEntry,
     pub history_list: gtk::ListBox,
     pub history_empty: gtk::Label,
@@ -336,9 +341,10 @@ fn header(window: &gtk::ApplicationWindow, stack: &gtk::Stack) {
     let mut first: Option<gtk::ToggleButton> = None;
     for (name, title, key) in [
         ("home", "Page", "1"),
-        ("history", "Archive", "2"),
-        ("words", "Words", "3"),
-        ("settings", "Settings", "4"),
+        ("notes", "Notes", "2"),
+        ("history", "Archive", "3"),
+        ("words", "Words", "4"),
+        ("settings", "Settings", "5"),
     ] {
         let tab = gtk::ToggleButton::with_label(title);
         tab.add_css_class("tab");
@@ -495,6 +501,27 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     ledger.set_justify(gtk::Justification::Center);
     ledger.set_halign(gtk::Align::Center);
     home.append(&ledger);
+
+    // Notes
+    let notes_sheet = titled_sheet(
+        &stack,
+        "notes",
+        "Notes",
+        "A page that stays. Type, or press Dictate and talk. Saved on this computer.",
+    );
+    let notes = editor(&notes_sheet, "", "", 380);
+    notes.update_property(&[gtk::accessible::Property::Label("Notes")]);
+    let note_actions = row(8);
+    let notes_dictate = stamp("Dictate");
+    notes_dictate.add_css_class("go");
+    // Clicking must not take the cursor out of the note.
+    notes_dictate.set_focus_on_click(false);
+    let notes_copy = stamp("Copy all");
+    note_actions.append(&notes_dictate);
+    note_actions.append(&notes_copy);
+    notes_sheet.append(&note_actions);
+    let notes_live = styled("", &["soft", "small"]);
+    notes_sheet.append(&notes_live);
 
     // Archive
     let history = titled_sheet(
@@ -763,6 +790,10 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         try_step,
         selected,
         context,
+        notes,
+        notes_dictate,
+        notes_copy,
+        notes_live,
         history_search,
         history_list,
         history_empty,
