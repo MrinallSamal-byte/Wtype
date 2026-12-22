@@ -13,6 +13,7 @@ pub mod recording;
 #[cfg(feature = "desktop")]
 pub mod security;
 pub mod shortcuts;
+pub mod stats;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
