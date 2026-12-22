@@ -306,4 +306,4 @@ If Notype saved you some typing, a ⭐ helps the next person find it.
 
 ## License
 
-[MIT](LICENSE) © Nishant Tiwari. Notype started as a fork of [FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta. See [ThirdPartyNotices.md](ThirdPartyNotices.md).
+[MIT](LICENSE) © Nishant Tiwari. Notype started as a fork of [FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta. See [ThirdPartyNotices.md](ThirdPartyNotices.md). Offline dictation on Linux, the floating bar and the redesigned Linux window in this fork are by Mrinall Samal.
