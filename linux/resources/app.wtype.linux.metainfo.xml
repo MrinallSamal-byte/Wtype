@@ -7,6 +7,8 @@
   <project_license>MIT</project_license>
   <developer id="app.wtype"><name>Mrinall Samal</name></developer>
   <description><p>Voice dictation that runs on your computer: live text, spoken commands, a personal dictionary, voice editing of highlighted text and transcription of recordings. Development build, based on Notype.</p></description>
+  <url type="homepage">https://github.com/MrinallSamal-byte/Wtype</url>
+  <url type="bugtracker">https://github.com/MrinallSamal-byte/Wtype/issues</url>
   <launchable type="desktop-id">app.wtype.linux.desktop</launchable>
   <content_rating type="oars-1.1"/>
 </component>

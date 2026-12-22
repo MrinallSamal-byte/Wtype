@@ -87,10 +87,14 @@ for f in encoder-model.int8.onnx decoder_joint-model.int8.onnx vocab.txt; do
 done
 ```
 
-Then, from a copy of this repository:
+Then get the code and install it:
 
 ```bash
-cd linux && ./install.sh "$HOME/parakeet"
+git clone https://github.com/MrinallSamal-byte/Wtype.git
+```
+
+```bash
+cd Wtype/linux && ./install.sh "$HOME/parakeet"
 ```
 
 Open **Wtype** from your app launcher and follow the getting-started note.
