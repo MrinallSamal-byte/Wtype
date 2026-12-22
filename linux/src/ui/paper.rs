@@ -6,6 +6,10 @@ use std::{
     rc::Rc,
 };
 
+/// The writing area grows with the text between these heights, then scrolls.
+const SHORTEST: i32 = 150;
+const TALLEST: i32 = 280;
+
 /// False when the user has asked the desktop to reduce motion.
 pub fn animations() -> bool {
     gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations())
@@ -101,9 +105,8 @@ impl Page {
         label.add_css_class("hint");
         let widget = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .min_content_height(150)
-            .max_content_height(280)
-            .propagate_natural_height(true)
+            .min_content_height(SHORTEST)
+            .max_content_height(TALLEST)
             .child(&label)
             .build();
         Self {
@@ -206,6 +209,18 @@ impl Page {
         self.label.remove_css_class("draft");
         self.label.add_css_class("hint");
         self.label.set_text(&self.placeholder.borrow());
+        self.fit();
+    }
+
+    /// Ask for the height the text needs at the width it really has. Left to
+    /// itself the scroller reports too little and long text spills off the sheet.
+    fn fit(&self) {
+        let width = self.widget.width();
+        if width > 0 {
+            let (_, needed, _, _) = self.label.measure(gtk::Orientation::Vertical, width);
+            self.widget
+                .set_min_content_height(needed.clamp(SHORTEST, TALLEST));
+        }
     }
 
     fn render(&self) {
@@ -216,6 +231,7 @@ impl Page {
         }
         self.label.set_text(&shown);
         drop(s);
+        self.fit();
         // Follow the newest line.
         let adjustment = self.widget.vadjustment();
         adjustment.set_value(adjustment.upper());
