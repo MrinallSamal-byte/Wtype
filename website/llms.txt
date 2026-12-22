@@ -4,7 +4,7 @@ Notype is a free and open source dictation app for macOS, with Windows and Linux
 
 Canonical site: https://notype.io/
 Source code: https://github.com/nishant-Tiwari24/notype
-Download: the link goes out by DM once the launch post hits 500 reposts.
+Download: https://notype.io/Notype.dmg (Mac), https://notype.io/Notype-Windows.exe (Windows), https://notype.io/notype-linux.deb (Linux)
 License: MIT
 Platform: macOS (Apple Silicon and Intel Macs); Windows 10/11 and Linux in preview
 
@@ -29,7 +29,7 @@ There is no Notype server. Notype does not store or retain user data on Notype-o
 
 ## Quick Start
 
-1. Get Notype.dmg: the download link goes out by DM once the launch post hits 500 reposts.
+1. Download Notype.dmg from https://notype.io/Notype.dmg.
 2. Get a free Groq API key at https://groq.com/.
 3. Hold Fn to talk, or tap Command-Fn to start and stop dictation.
 
