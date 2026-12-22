@@ -36,7 +36,7 @@ Notype is small and honest. It's a native Mac app, not a web wrapper. It uses yo
 <details open>
 <summary><strong>macOS</strong> (Apple Silicon + Intel, macOS 13+)</summary>
 
-> 🔁 **Launch week:** I hope you reposted! As soon as we hit 500 reposts, I'll DM you the download link.
+> ⬇️ **[Download Notype.dmg](https://notype.io/Notype.dmg)** (macOS 13+)
 
 Open `Notype.dmg`, drag Notype into Applications, then right-click it and choose **Open** the first time.
 
@@ -52,7 +52,7 @@ make run
 <details>
 <summary><strong>Linux</strong> (development preview, Rust + GTK4)</summary>
 
-> 🔁 **Launch week:** I hope you reposted! As soon as we hit 500 reposts, I'll DM you the download link.
+> ⬇️ **[Download notype-linux.deb](https://notype.io/notype-linux.deb)** (Ubuntu 24.04+ / Debian 13+)
 
 Built by [@SidhCodez](https://github.com/SidhCodez). Developed on Ubuntu (GNOME, Wayland). Other desktops are not fully tested yet.
 
@@ -85,7 +85,7 @@ Want a `.deb` you can install? See [docs/linux/INSTALLATION.md](./docs/linux/INS
 <details>
 <summary><strong>Windows</strong> (development preview, Python)</summary>
 
-> 🔁 **Launch week:** I hope you reposted! As soon as we hit 500 reposts, I'll DM you the download link.
+> ⬇️ **[Download Notype-Windows.exe](https://github.com/nishant-Tiwari24/notype/releases/download/windows-preview-2026-12-22/Notype-Windows.exe)** (Windows 10/11)
 
 Built by [@kartavyaxdd](https://github.com/kartavyaxdd).
 
