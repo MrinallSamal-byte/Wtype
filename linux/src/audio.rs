@@ -4,7 +4,7 @@ use crate::{
 };
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
     Arc, Mutex,
 };
 pub fn devices() -> Result<Vec<String>> {
@@ -14,7 +14,31 @@ pub fn devices() -> Result<Vec<String>> {
         .map(|d| d.name().map_err(|_| Error::Audio))
         .collect()
 }
+/// Read access to a recording in progress, for live recognition and the meter.
+#[derive(Clone)]
+pub struct Tap {
+    pub samples: Arc<Mutex<Vec<i16>>>,
+    pub rate: u32,
+    level: Arc<AtomicU32>,
+}
+impl Tap {
+    pub fn new(rate: u32) -> Self {
+        Self {
+            samples: Arc::default(),
+            rate,
+            level: Arc::default(),
+        }
+    }
+    /// RMS of the most recent audio block, 0 to 1.
+    pub fn level(&self) -> f32 {
+        f32::from_bits(self.level.load(Ordering::Relaxed))
+    }
+    pub fn set_level(&self, value: f32) {
+        self.level.store(value.to_bits(), Ordering::Relaxed);
+    }
+}
 pub struct Recorder {
+    level: Arc<AtomicU32>,
     stream: cpal::Stream,
     samples: Arc<Mutex<Vec<i16>>>,
     failed: Arc<AtomicBool>,
@@ -43,6 +67,7 @@ impl Recorder {
         let failed = Arc::new(AtomicBool::new(false));
         let full = Arc::new(AtomicBool::new(false));
         let frames = Arc::new(AtomicUsize::new(0));
+        let level = Arc::new(AtomicU32::new(0));
         let config: cpal::StreamConfig = supported.clone().into();
         macro_rules! build {
             ($ty:ty, $convert:expr) => {{
@@ -50,21 +75,32 @@ impl Recorder {
                 let failed_cb = failed.clone();
                 let full_cb = full.clone();
                 let frames_cb = frames.clone();
+                let level_cb = level.clone();
+                // Audio that arrived while a reader held the buffer.
+                let mut pending: Vec<i16> = Vec::new();
                 device.build_input_stream(
                     &config,
                     move |data: &[$ty], _| {
+                        frames_cb.fetch_add(data.len() / channels, Ordering::Relaxed);
+                        let (mut energy, mut count) = (0.0f32, 0usize);
+                        for frame in data.chunks_exact(channels) {
+                            let value = frame.iter().map($convert).sum::<f32>() / channels as f32;
+                            energy += value * value;
+                            count += 1;
+                            pending.push(pcm16(value));
+                        }
+                        if count > 0 {
+                            level_cb
+                                .store((energy / count as f32).sqrt().to_bits(), Ordering::Relaxed);
+                        }
                         if let Ok(mut buffer) = samples.try_lock() {
-                            frames_cb.fetch_add(data.len() / channels, Ordering::Relaxed);
-                            for frame in data.chunks_exact(channels) {
-                                if buffer.len() >= rate as usize * MAX_SECONDS {
-                                    full_cb.store(true, Ordering::Relaxed);
-                                    break;
-                                }
-                                buffer.push(pcm16(
-                                    frame.iter().map($convert).sum::<f32>() / channels as f32,
-                                ));
+                            let room = (rate as usize * MAX_SECONDS).saturating_sub(buffer.len());
+                            if pending.len() > room {
+                                full_cb.store(true, Ordering::Relaxed);
+                                pending.truncate(room);
                             }
-                        } else {
+                            buffer.append(&mut pending);
+                        } else if pending.len() > rate as usize * 5 {
                             failed_cb.store(true, Ordering::Relaxed);
                         }
                     },
@@ -93,7 +129,15 @@ impl Recorder {
             full,
             rate,
             frames,
+            level,
         })
+    }
+    pub fn tap(&self) -> Tap {
+        Tap {
+            samples: self.samples.clone(),
+            rate: self.rate,
+            level: self.level.clone(),
+        }
     }
     pub fn frames(&self) -> usize {
         self.frames.load(Ordering::Relaxed)

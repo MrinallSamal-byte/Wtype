@@ -1,5 +1,5 @@
 use crate::{Error, Result};
-pub const MAX_SECONDS: usize = 120;
+pub const MAX_SECONDS: usize = 600;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Phase {
     #[default]

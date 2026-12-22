@@ -1,9 +1,12 @@
 //! The native audio stream stays on its worker thread. GTK never waits for device
 //! discovery, initialization, stream destruction or WAV encoding.
-use crate::{audio::Recorder, Error, Result};
+use crate::{
+    audio::{Recorder, Tap},
+    Error, Result,
+};
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
-    mpsc, Arc,
+    mpsc, Arc, OnceLock,
 };
 use std::time::Duration;
 
@@ -21,12 +24,16 @@ struct Status {
     full: AtomicBool,
     frames: AtomicUsize,
     cancelled: AtomicBool,
+    tap: OnceLock<Tap>,
 }
 pub trait CaptureDevice: 'static {
     fn frames(&self) -> usize;
     fn failed(&self) -> bool;
     fn full(&self) -> bool;
     fn finish(self) -> Result<Vec<u8>>;
+    fn tap(&self) -> Option<Tap> {
+        None
+    }
 }
 impl CaptureDevice for Recorder {
     fn frames(&self) -> usize {
@@ -40,6 +47,9 @@ impl CaptureDevice for Recorder {
     }
     fn finish(self) -> Result<Vec<u8>> {
         self.stop()
+    }
+    fn tap(&self) -> Option<Tap> {
+        Some(Recorder::tap(self))
     }
 }
 pub struct Capture {
@@ -92,6 +102,9 @@ impl Capture {
                         return;
                     }
                 };
+                if let Some(tap) = device.tap() {
+                    let _ = worker_status.tap.set(tap);
+                }
                 worker_status.ready.store(true, Ordering::Release);
                 loop {
                     if worker_status.cancelled.load(Ordering::Acquire) {
@@ -124,6 +137,11 @@ impl Capture {
             stop,
             result,
         })
+    }
+    /// Handle that outlives `self`; yields the tap once the device is open.
+    pub fn tap(&self) -> impl Fn() -> Option<Tap> + Send + 'static {
+        let status = self.status.clone();
+        move || status.tap.get().cloned()
     }
     pub fn ready(&self) -> bool {
         self.status.ready.load(Ordering::Acquire)
