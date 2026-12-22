@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install Notype for the current user. No root needed.
+# Install Typeslip for the current user. No root needed.
 #
 #   ./install.sh [speech-model-folder]   install or update
 #   ./install.sh --uninstall             remove (settings and history are kept)
@@ -7,16 +7,24 @@ set -eu
 cd "$(dirname "$0")"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
-binary="$HOME/.local/bin/notype-linux"
-entry="$data/applications/so.notype.linux.desktop"
-icon="$data/icons/hicolor/1024x1024/apps/so.notype.linux.png"
-fonts="$data/fonts/notype"
+binary="$HOME/.local/bin/typeslip"
+entry="$data/applications/app.typeslip.linux.desktop"
+icon="$data/icons/hicolor/scalable/apps/app.typeslip.linux.svg"
+fonts="$data/fonts/typeslip"
 model_name=parakeet-tdt-0.6b-v3-int8
 
+# Files left by an install made when this was called Notype.
+remove_old_install() {
+    rm -f "$HOME/.local/bin/notype-linux" "$data/applications/so.notype.linux.desktop" \
+        "$data/icons/hicolor/1024x1024/apps/so.notype.linux.png"
+    rm -rf "$data/fonts/notype"
+}
+
 if [ "${1:-}" = "--uninstall" ]; then
-    rm -f "$binary" "$entry" "$icon" "$config/autostart/so.notype.linux.desktop"
+    rm -f "$binary" "$entry" "$icon" "$config/autostart/app.typeslip.linux.desktop"
     rm -rf "$fonts"
-    echo "Notype removed. Settings and history remain in $config/notype and $data/notype."
+    remove_old_install
+    echo "Typeslip removed. Settings and history remain in $config/typeslip and $data/typeslip."
     exit 0
 fi
 
@@ -34,28 +42,44 @@ if command -v cargo >/dev/null 2>&1; then
     fi
     cargo build --release --locked
 fi
-[ -x target/release/notype-linux ] || { echo "Build Notype first: cargo build --release" >&2; exit 1; }
+[ -x target/release/typeslip ] || { echo "Build Typeslip first: cargo build --release" >&2; exit 1; }
 
-install -Dm755 target/release/notype-linux "$binary"
-install -Dm644 ../Resources/AppIcon-Source.png "$icon"
+install -Dm755 target/release/typeslip "$binary"
+install -Dm644 resources/app.typeslip.linux.svg "$icon"
 # The typefaces of the window and floating bar, with their licenses.
 mkdir -p "$fonts"
 install -m644 ../Resources/Fonts/*.ttf ../Resources/Fonts/*.txt "$fonts/"
 if command -v fc-cache >/dev/null 2>&1; then fc-cache -f "$fonts"; fi
 
 mkdir -p "$(dirname "$entry")"
-sed "s|^Exec=.*|Exec=$binary|" resources/so.notype.linux.desktop >"$entry"
+sed "s|^Exec=.*|Exec=$binary|" resources/app.typeslip.linux.desktop >"$entry"
 
-# Notype only writes into a private folder.
-mkdir -p "$data/notype/models"
-chmod 700 "$data/notype"
+# Bring settings, notes and statistics over from the old name.
+for root in "$config" "$data"; do
+    if [ -d "$root/notype" ] && [ ! -e "$root/typeslip" ]; then
+        mv "$root/notype" "$root/typeslip"
+        # Permission to type belonged to the old name.
+        rm -f "$root/typeslip/typing.token"
+    fi
+done
+old_autostart="$config/autostart/so.notype.linux.desktop"
+if [ -f "$old_autostart" ]; then
+    sed "s|^Exec=.*|Exec=\"$binary\" --background|; s|^Name=.*|Name=Typeslip|; s|^Icon=.*|Icon=app.typeslip.linux|" \
+        "$old_autostart" >"$config/autostart/app.typeslip.linux.desktop"
+    rm -f "$old_autostart"
+fi
+remove_old_install
+
+# Typeslip only writes into a private folder.
+mkdir -p "$data/typeslip/models"
+chmod 700 "$data/typeslip"
 if [ -n "$model" ]; then
-    ln -sfn "$(realpath "$model")" "$data/notype/models/$model_name"
+    ln -sfn "$(realpath "$model")" "$data/typeslip/models/$model_name"
 fi
 
 for tool in xclip; do
     command -v "$tool" >/dev/null 2>&1 || echo "Note: install $tool for instant paste (typing still works)."
 done
-[ -d "$data/notype/models/$model_name" ] ||
-    echo "Note: no speech model yet. Choose its folder inside Notype, or rerun: ./install.sh /path/to/$model_name"
-echo "Installed. Open Notype from your app launcher."
+[ -d "$data/typeslip/models/$model_name" ] ||
+    echo "Note: no speech model yet. Choose its folder inside Typeslip, or rerun: ./install.sh /path/to/$model_name"
+echo "Installed. Open Typeslip from your app launcher."

@@ -71,7 +71,7 @@ daemon and removes its temporary files. It never unlocks the user's keyring.
 
 ## Explicit live checks
 
-Only with the desktop user's approval, and after installing the matching Notype
+Only with the desktop user's approval, and after installing the matching Typeslip
 desktop entry, run from `linux/`:
 
 ```sh

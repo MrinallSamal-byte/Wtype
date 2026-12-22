@@ -115,7 +115,7 @@ Tray watcher restart recovery and a permanent waveform overlay remain future wor
 
 ## Production hardening decisions
 
-Native clients register `so.notype.linux` through the host Registry on the same
+Native clients register `app.typeslip.linux` through the host Registry on the same
 dedicated connection, before any shortcut request. The first real GNOME check
 exposed this missing handshake despite the advertised GlobalShortcuts interface.
 The installed desktop entry must have the matching ID. Older portals without the

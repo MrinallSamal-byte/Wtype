@@ -40,7 +40,7 @@ strict bounded file reads and worst-case escaped JSON round-trip limits.
 
 Dependencies migrated after RustSec identified retired zvariant/zbus_names crates:
 zbus 6.8.0, keyring-core 1.1.0, dbus-secret-service-keyring-store 1.1.0. The store is
-explicit (no global/default fallback) and retains service=so.notype.linux,
+explicit (no global/default fallback) and retains service=app.typeslip.linux,
 username=exact provider URL, target=default. Connection authentication is bounded;
 real-user unlock behavior still needs verification. Remaining dependency versions
 and rationale are in STATUS.md/ARCHITECTURE.md; license inventory was regenerated.

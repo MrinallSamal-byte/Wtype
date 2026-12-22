@@ -1,7 +1,6 @@
 #![cfg(feature = "desktop")]
 //! Private Weston/Xvfb + real AT-SPI + a separate GTK process. No microphone/API.
 use gtk::{glib, prelude::*};
-use notype_linux::insertion::{Delivery, Integration};
 use std::{
     process::{Command, Stdio},
     sync::{
@@ -10,15 +9,16 @@ use std::{
     },
     time::Duration,
 };
+use typeslip::insertion::{Delivery, Integration};
 use zbus::{Connection, Proxy};
-const SERVICE: &str = "so.notype.NativeFixture";
+const SERVICE: &str = "app.typeslip.NativeFixture";
 struct Control {
     focus: Arc<AtomicBool>,
     text: Arc<Mutex<String>>,
     focused: Arc<AtomicBool>,
     active: Arc<AtomicBool>,
 }
-#[zbus::interface(name = "so.notype.NativeControl")]
+#[zbus::interface(name = "app.typeslip.NativeControl")]
 impl Control {
     fn focus(&self) {
         self.focus.store(true, Ordering::Release);
@@ -43,13 +43,13 @@ impl Drop for Child {
 #[test]
 #[ignore = "Private GTK fixture only"]
 fn gtk_fixture() {
-    if std::env::var("NOTYPE_NATIVE_FIXTURE").as_deref() != Ok("1") {
+    if std::env::var("TYPESLIP_NATIVE_FIXTURE").as_deref() != Ok("1") {
         return;
     }
-    assert_eq!(std::env::var("NOTYPE_UI_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("TYPESLIP_UI_TEST").as_deref(), Ok("1"));
     gtk::init().unwrap();
     let window = gtk::Window::builder()
-        .title("Synthetic Notype insertion target")
+        .title("Synthetic Typeslip insertion target")
         .default_width(400)
         .default_height(200)
         .build();
@@ -130,7 +130,7 @@ fn gtk_fixture() {
 #[test]
 #[ignore = "Run tests/run_ui.py --native-insertion with a private compositor and bus"]
 fn real_gtk_accessibility_insertion() {
-    assert_eq!(std::env::var("NOTYPE_UI_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("TYPESLIP_UI_TEST").as_deref(), Ok("1"));
     assert_eq!(std::env::var("GTK_A11Y").as_deref(), Ok("atspi"));
     let _bus = Child(
         Command::new("/usr/libexec/at-spi-bus-launcher")
@@ -169,12 +169,12 @@ fn real_gtk_accessibility_insertion() {
             let _child = Child(
                 Command::new(std::env::current_exe().unwrap())
                     .args(["--ignored", "--exact", "gtk_fixture", "--nocapture"])
-                    .env("NOTYPE_NATIVE_FIXTURE", "1")
+                    .env("TYPESLIP_NATIVE_FIXTURE", "1")
                     .stdout(Stdio::null())
                     .spawn()
                     .unwrap(),
             );
-            let control = Proxy::new(&conn, SERVICE, "/Control", "so.notype.NativeControl")
+            let control = Proxy::new(&conn, SERVICE, "/Control", "app.typeslip.NativeControl")
                 .await
                 .unwrap();
             tokio::time::timeout(Duration::from_secs(5), async {
@@ -197,7 +197,7 @@ fn real_gtk_accessibility_insertion() {
                         "search",
                         "--onlyvisible",
                         "--name",
-                        "Synthetic Notype insertion target",
+                        "Synthetic Typeslip insertion target",
                         "windowfocus",
                         "--sync",
                     ])

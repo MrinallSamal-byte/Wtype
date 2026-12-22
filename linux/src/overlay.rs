@@ -698,14 +698,14 @@ pub fn run() -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     };
     let css = gtk::CssProvider::new();
-    css.load_from_data("window.notype-bar { background: transparent; box-shadow: none; }");
+    css.load_from_data("window.typeslip-bar { background: transparent; box-shadow: none; }");
     gtk::style_context_add_provider_for_display(
         &display,
         &css,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
     let window = gtk::Window::builder()
-        .title("Notype bar")
+        .title("Typeslip bar")
         .decorated(false)
         .resizable(false)
         .can_focus(false)
@@ -713,7 +713,7 @@ pub fn run() -> glib::ExitCode {
         .default_width(WIDTH as i32)
         .default_height(HEIGHT as i32)
         .build();
-    window.add_css_class("notype-bar");
+    window.add_css_class("typeslip-bar");
     let area = gtk::DrawingArea::new();
     area.set_content_width(WIDTH as i32);
     area.set_content_height(HEIGHT as i32);

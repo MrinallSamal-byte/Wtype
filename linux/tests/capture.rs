@@ -1,14 +1,14 @@
 #![cfg(feature = "desktop")]
-use notype_linux::{
-    capture::{Capture, CaptureDevice},
-    Error, Result,
-};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc,
     },
     time::{Duration, Instant},
+};
+use typeslip::{
+    capture::{Capture, CaptureDevice},
+    Error, Result,
 };
 struct Device {
     dropped: Arc<AtomicBool>,

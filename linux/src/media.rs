@@ -48,7 +48,7 @@ pub fn decode(path: &Path) -> Result<Media> {
         .map(|mut out| out.read_to_end(&mut bytes));
     let finished = child.wait().is_ok_and(|status| status.success());
     if !finished || !matches!(read, Some(Ok(2..))) {
-        return Err(Error::Invalid("That file has no sound Notype can read."));
+        return Err(Error::Invalid("That file has no sound Typeslip can read."));
     }
     let limit = MAX_SECONDS * RATE;
     let truncated = bytes.len() / 2 > limit;

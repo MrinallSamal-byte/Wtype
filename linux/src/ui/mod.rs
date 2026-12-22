@@ -6,7 +6,17 @@ mod views;
 
 use carriage::Mood;
 use gtk::{glib, prelude::*};
-use notype_linux::{
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    time::{Duration, Instant},
+};
+use typeslip::{
     audio::Tap,
     audio_dsp,
     capture::Capture,
@@ -26,16 +36,6 @@ use notype_linux::{
     tray,
     typer::{self, Method, Typer},
     Error, Result,
-};
-use std::{
-    cell::{Cell, RefCell},
-    path::PathBuf,
-    rc::Rc,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
-    },
-    time::{Duration, Instant},
 };
 
 use crate::overlay::{Bar, Command};
@@ -105,7 +105,7 @@ enum Delivered {
     Typed,
     Inserted,
     Copied,
-    /// Left in Notype: dictated here, or needs review.
+    /// Left in Typeslip: dictated here, or needs review.
     Kept,
     Unconfirmed,
 }
@@ -169,13 +169,13 @@ fn clock(timestamp: u64) -> String {
         .unwrap_or_default()
 }
 fn autostart_path() -> Option<PathBuf> {
-    // app_path yields <config>/notype/<file>; autostart sits beside notype.
+    // app_path yields <config>/typeslip/<file>; autostart sits beside typeslip.
     let inside = app_path("XDG_CONFIG_HOME", ".config", "any").ok()?;
     Some(
         inside
             .parent()?
             .parent()?
-            .join("autostart/so.notype.linux.desktop"),
+            .join("autostart/app.typeslip.linux.desktop"),
     )
 }
 /// The saved note, an empty one if there is none yet, or `None` if a file is
@@ -199,14 +199,14 @@ fn set_autostart(enabled: bool) -> Result<()> {
     let quoted = binary.to_str().ok_or(Error::Storage)?;
     if quoted.contains(['"', '\n', '\\', '$', '`', '%']) {
         return Err(Error::Invalid(
-            "Notype's folder name cannot be used at login.",
+            "Typeslip's folder name cannot be used at login.",
         ));
     }
     std::fs::create_dir_all(path.parent().ok_or(Error::Storage)?)
         .and_then(|_| {
             std::fs::write(
                 &path,
-                format!("[Desktop Entry]\nType=Application\nName=Notype\nExec=\"{quoted}\" --background\nIcon=so.notype.linux\nX-GNOME-Autostart-enabled=true\n"),
+                format!("[Desktop Entry]\nType=Application\nName=Typeslip\nExec=\"{quoted}\" --background\nIcon=app.typeslip.linux\nX-GNOME-Autostart-enabled=true\n"),
             )
         })
         .map_err(|_| Error::Storage)
@@ -227,7 +227,7 @@ fn banner(app: &gtk::Application, title: &str, body: &str, recording: bool) {
 fn fatal(app: &gtk::Application, message: &str) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
-        .title("Notype — Startup error")
+        .title("Typeslip — Startup error")
         .default_width(440)
         .default_height(180)
         .build();
@@ -598,7 +598,7 @@ impl App {
         self.ui.carriage.set(Mood::Listening);
         self.status("Listening…");
         self.bar(Command::Listening { hands_free: false });
-        self.banner("Notype · Listening", "Speak now.", true);
+        self.banner("Typeslip · Listening", "Speak now.", true);
     }
 
     fn stop_recording(&self) {
@@ -633,7 +633,11 @@ impl App {
         self.ui.keys.press(false);
         self.status("Finishing the line…");
         self.bar(Command::Thinking);
-        self.banner("Notype · Transcribing", "Processing your recording…", false);
+        self.banner(
+            "Typeslip · Transcribing",
+            "Processing your recording…",
+            false,
+        );
 
         let tx = self.tx.clone();
         std::thread::spawn(move || {
@@ -862,7 +866,7 @@ impl App {
                 message: "Microphone unavailable".into(),
             });
             self.banner(
-                "Notype · Microphone unavailable",
+                "Typeslip · Microphone unavailable",
                 "Recording stopped.",
                 false,
             );
@@ -886,7 +890,7 @@ impl App {
             Message::TrayAvailable(available) => self.ui.tray_status.set_text(if available {
                 "Top-bar indicator connected."
             } else {
-                "No top-bar indicator on this desktop. Reopen Notype from the app launcher."
+                "No top-bar indicator on this desktop. Reopen Typeslip from the app launcher."
             }),
             Message::ModelFolder(path) => self.ui.model_dir.set_text(&path),
             Message::Ollama(found) => self.use_model(found),
@@ -936,7 +940,7 @@ impl App {
                 };
                 if current {
                     self.status("Polishing…");
-                    self.banner("Notype · Polishing", "Applying your preferences…", false);
+                    self.banner("Typeslip · Polishing", "Applying your preferences…", false);
                 }
             }
             Message::Done(id, result) => self.finish(id, result),
@@ -1107,7 +1111,7 @@ impl App {
         let program = std::env::current_exe()
             .ok()
             .and_then(|p| p.to_str().map(str::to_owned))
-            .unwrap_or_else(|| "notype-linux".into());
+            .unwrap_or_else(|| "typeslip".into());
         button.clipboard().set_text(&format!("{program} {flag}"));
         button.set_label("Copied ✓");
     }
@@ -1220,7 +1224,7 @@ impl App {
                     let _ = tx.send(Message::Reading(generation, text.into(), done));
                     !cancelled.load(Ordering::Acquire)
                 })?;
-                // Words in a recording are not commands to Notype.
+                // Words in a recording are not commands to Typeslip.
                 let polished = polish::polish(
                     &text,
                     &polish::Options {
@@ -1372,8 +1376,8 @@ impl App {
                 self.status(&message);
                 self.bar(Command::Error { message });
                 return self.banner(
-                    "Notype · Dictation failed",
-                    "Open Notype for details.",
+                    "Typeslip · Dictation failed",
+                    "Open Typeslip for details.",
                     false,
                 );
             }
@@ -1398,7 +1402,7 @@ impl App {
             self.state.borrow_mut().last = Some(outcome.text.clone());
         }
         if matches!(delivered, Delivered::Kept) && outcome.warning.is_none() {
-            // Dictating into one of Notype's own boxes.
+            // Dictating into one of Typeslip's own boxes.
             if self.on_notes() && self.notes_path.is_some() {
                 self.insert_note(&outcome.text);
             } else if let Some(view) = gtk::prelude::GtkWindowExt::focus(&self.ui.window)
@@ -1426,9 +1430,9 @@ impl App {
                 self.status(warning);
                 self.bar(Command::Error {
                     message: if edited {
-                        "Edit failed. Open Notype"
+                        "Edit failed. Open Typeslip"
                     } else {
-                        "Polish failed. Open Notype"
+                        "Polish failed. Open Typeslip"
                     }
                     .into(),
                 });
@@ -1439,7 +1443,7 @@ impl App {
                 self.bar(Command::Done {
                     message: format!("{short} · {seconds:.2} s"),
                 });
-                self.banner("Notype", long, false);
+                self.banner("Typeslip", long, false);
                 if !edited {
                     self.record(&outcome.text, speaking_seconds, wait);
                 }
@@ -1510,7 +1514,7 @@ impl App {
         };
         match &archived {
             Some(Err(e)) => self.status(&e.to_string()),
-            _ => self.status("Remembered. Notype will write it that way from now on."),
+            _ => self.status("Remembered. Typeslip will write it that way from now on."),
         }
         if archived.is_some() {
             self.refresh_history();
@@ -2196,7 +2200,7 @@ impl App {
                 if stack.visible_child_name().as_deref() == Some("settings") {
                     let tx = this.tx.clone();
                     std::thread::spawn(move || {
-                        let _ = tx.send(Message::Devices(notype_linux::audio::devices()));
+                        let _ = tx.send(Message::Devices(typeslip::audio::devices()));
                     });
                 }
             }
@@ -2322,12 +2326,12 @@ impl App {
             }
             if this.state.borrow().config.run_in_background {
                 window.set_visible(false);
-                let n = gtk::gio::Notification::new("Notype is still running");
+                let n = gtk::gio::Notification::new("Typeslip is still running");
                 n.set_body(Some(
-                    "Your talk key still works. Open Notype from the launcher.",
+                    "Your talk key still works. Open Typeslip from the launcher.",
                 ));
                 n.set_default_action("app.show-result");
-                n.add_button("Quit Notype", "app.quit");
+                n.add_button("Quit Typeslip", "app.quit");
                 this.app.send_notification(Some("background"), &n);
             } else {
                 this.app.activate_action("quit", None);

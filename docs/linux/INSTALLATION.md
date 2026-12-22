@@ -31,30 +31,30 @@ no installation, service, permission, signing, tagging or publication steps.
 Repeat packaging from the same binary/epoch should produce identical archives;
 reproducing the Rust compiler output across machines is a separate release task.
 
-For a development/debug binary use `--binary target/debug/notype-linux`.
+For a development/debug binary use `--binary target/debug/typeslip`.
 Never distribute that as an optimized release. Files include desktop entry,
-AppStream metadata, existing Notype icon and license. No user configuration or
+AppStream metadata, existing Typeslip icon and license. No user configuration or
 credentials are packaged. Do not bundle glibc, desktop libraries or audio servers.
 
 Manual installation/removal (not executed automatically):
 
 ```sh
-sudo apt install ./dist/notype-linux_0.1.0_amd64.deb
-notype-linux
-sudo apt remove notype-linux
+sudo apt install ./dist/typeslip_0.1.0_amd64.deb
+typeslip
+sudo apt remove typeslip
 ```
 
-Launch from the desktop menu or `notype-linux`. Removal preserves user settings,
+Launch from the desktop menu or `typeslip`. Removal preserves user settings,
 history and keyring entries. Use Clear history and Delete keys before removing if
-wanted; then remove only the Notype XDG directories you intentionally want gone.
+wanted; then remove only the Typeslip XDG directories you intentionally want gone.
 There is no autostart entry or system service.
 
 ## Development launcher used for host validation
 
 The maintainer approved installing only a development desktop entry and icon under
-`~/.local/share/applications/so.notype.linux.desktop` and
-`~/.local/share/icons/hicolor/1024x1024/apps/so.notype.linux.png`. The entry launches
-this checkout's `linux/target/debug/notype-linux`; it is not a Debian package
+`~/.local/share/applications/app.typeslip.linux.desktop` and
+`~/.local/share/icons/hicolor/1024x1024/apps/app.typeslip.linux.png`. The entry launches
+this checkout's `linux/target/debug/typeslip`; it is not a Debian package
 installation and becomes invalid if the checkout moves. These exact two files may
 be removed to uninstall that development launcher. No user data or credentials
 are stored in them. A future system package installation should remove that

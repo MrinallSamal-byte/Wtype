@@ -1,8 +1,4 @@
 #![cfg(feature = "desktop")]
-use notype_linux::{
-    portal::{self, Bindings, Failure, Notice, Timeouts},
-    shortcuts::Event,
-};
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -12,6 +8,10 @@ use std::{
     time::Duration,
 };
 use tokio::sync::{mpsc, oneshot};
+use typeslip::{
+    portal::{self, Bindings, Failure, Notice, Timeouts},
+    shortcuts::Event,
+};
 use zbus::{
     wire::{OwnedObjectPath, OwnedVariant, Variant},
     Connection,
@@ -134,7 +134,7 @@ impl MockPortal {
             .trim_start_matches(':')
             .replace('.', "_");
         let request = format!("/org/freedesktop/portal/desktop/request/{sender}/create");
-        let session = format!("/org/freedesktop/portal/desktop/session/{sender}/notype");
+        let session = format!("/org/freedesktop/portal/desktop/session/{sender}/typeslip");
         *self.path.lock().unwrap() = session.clone();
         conn.object_server()
             .at(
@@ -181,7 +181,7 @@ impl MockPortal {
         let request = session
             .as_str()
             .replace("/session/", "/request/")
-            .trim_end_matches("notype")
+            .trim_end_matches("typeslip")
             .to_owned()
             + "bind";
         conn.object_server()
@@ -224,7 +224,7 @@ struct Harness {
 impl Harness {
     async fn new(mode: Mode) -> Self {
         assert_eq!(
-            std::env::var("NOTYPE_PORTAL_TEST").as_deref(),
+            std::env::var("TYPESLIP_PORTAL_TEST").as_deref(),
             Ok("1"),
             "Use the isolated test runner"
         );

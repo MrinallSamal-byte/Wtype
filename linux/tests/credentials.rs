@@ -1,9 +1,9 @@
-use notype_linux::{
+use std::cell::RefCell;
+use typeslip::{
     config::Config,
     credentials::{self, Store},
     Error, Result,
 };
-use std::cell::RefCell;
 
 #[derive(Default)]
 struct MemoryStore {

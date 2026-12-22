@@ -1,5 +1,5 @@
 name: Bug report
-description: Report reproducible incorrect behavior in Notype
+description: Report reproducible incorrect behavior in Typeslip
 title: "[Bug]: "
 labels:
   - bug
@@ -41,27 +41,16 @@ body:
   - type: input
     id: version
     attributes:
-      label: Notype version and build
+      label: Typeslip version and build
       description: Use the version and build shown by the app. Say "unknown" if unavailable.
     validations:
       required: true
 
   - type: input
-    id: macos
+    id: system
     attributes:
-      label: macOS version
-      placeholder: "For example: macOS 15.6"
-    validations:
-      required: true
-
-  - type: dropdown
-    id: architecture
-    attributes:
-      label: Mac type
-      options:
-        - Apple Silicon
-        - Intel
-        - Unknown
+      label: Linux distribution and desktop
+      placeholder: "For example: Ubuntu 26.04, GNOME on Wayland"
     validations:
       required: true
 
@@ -76,7 +65,7 @@ body:
     id: permissions
     attributes:
       label: Relevant permission state
-      description: Note Microphone, Accessibility, or Screen Recording state if relevant.
+      description: Note microphone, typing or global shortcut permission if relevant.
 
   - type: textarea
     id: diagnostics

@@ -161,7 +161,7 @@ impl Session {
     async fn open(token_path: &Path) -> zbus::Result<Self> {
         let failed = || zbus::Error::Failure("remote input unavailable".into());
         let connection = Connection::session().await?;
-        // Without an installed desktop entry the desktop cannot name Notype, but
+        // Without an installed desktop entry the desktop cannot name Typeslip, but
         // it can still ask for permission.
         let _ = portal::register_host(&connection).await;
         let sender = connection
@@ -173,7 +173,7 @@ impl Session {
         let mut options = Dict::new();
         options.insert(
             "session_handle_token".into(),
-            value("notype_typing").ok_or_else(failed)?,
+            value("typeslip_typing").ok_or_else(failed)?,
         );
         let created = request(&connection, &sender, "create", options, |p, options| {
             Box::pin(async move { p.call("CreateSession", &(options,)).await })

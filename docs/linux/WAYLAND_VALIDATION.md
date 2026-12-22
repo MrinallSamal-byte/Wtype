@@ -39,7 +39,7 @@ services or system settings were installed or changed. The first interactive
 attempts timed out or were rejected before binding. A later attempt, and a fresh
 attempt with zbus 6, returned both approved bindings. GNOME retained **Alt+Space**
 for hold and **Ctrl+Alt+Space** for toggle instead of the suggested combinations.
-Only Notype's newly saved shortcut settings were read to confirm that discrepancy.
+Only Typeslip's newly saved shortcut settings were read to confirm that discrepancy.
 The user reported testing keys, but the diagnostic never confirmed physical events,
 and the final fresh session reached its key-test deadline. Do not mark hold/toggle
 on GNOME as verified. Binding conflicts and the desktop event path still need an

@@ -1,4 +1,6 @@
-use notype_linux::{
+use serde_json::json;
+use std::{cell::Cell, os::unix::fs::PermissionsExt};
+use typeslip::{
     config::{endpoint, vocabulary, Config},
     history::History,
     pipeline,
@@ -7,15 +9,13 @@ use notype_linux::{
     shortcuts::{Action, Event, Session},
     Error, Result,
 };
-use serde_json::json;
-use std::{cell::Cell, os::unix::fs::PermissionsExt};
 #[test]
 fn desktop_preferences_migrate_without_enabling_accessibility() {
     let c: Config = serde_json::from_str(r#"{"schema":1,"setup_complete":true}"#).unwrap();
     assert!(c.run_in_background && c.recording_popup);
     assert!(!c.automatic_insertion);
     let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("notype/settings.json");
+    let path = root.path().join("typeslip/settings.json");
     let c = Config {
         automatic_insertion: true,
         run_in_background: false,
@@ -49,7 +49,7 @@ fn urls_reject_credential_leaks_and_remote_plaintext() {
 #[test]
 fn settings_roundtrip_private_and_no_keys() {
     let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("notype/settings.json");
+    let path = temp.path().join("typeslip/settings.json");
     let c = Config {
         vocabulary: vocabulary("Rust\nrust\n  Linux \n"),
         ..Config::default()
@@ -243,7 +243,7 @@ fn assistant_answers_and_empty_substantive_results_retain_raw() {
 #[test]
 fn history_is_bounded_roundtrips_and_clears() {
     let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("notype/history.json");
+    let path = temp.path().join("typeslip/history.json");
     let mut h = History::default();
     for n in 0..105 {
         h.append(&format!("Synthetic {n}")).unwrap();
@@ -373,7 +373,7 @@ fn held_shortcut_requires_release_after_cancel_or_busy_period() {
 #[test]
 fn maximum_settings_roundtrip_including_json_escaping() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("notype/settings.json");
+    let path = dir.path().join("typeslip/settings.json");
     let config = Config {
         custom_prompt: "\u{1}".repeat(32_000),
         vocabulary: (0..500)
@@ -389,7 +389,7 @@ fn maximum_settings_roundtrip_including_json_escaping() {
 
 #[test]
 fn bounded_storage_does_not_accept_a_truncated_valid_prefix() {
-    use notype_linux::config::read_bounded;
+    use typeslip::config::read_bounded;
     assert_eq!(read_bounded(&b"{} "[..], 3).unwrap(), b"{} ");
     assert!(read_bounded(&b"{}  invalid trailing data"[..], 3).is_err());
     let dir = tempfile::tempdir().unwrap();
@@ -403,7 +403,7 @@ fn bounded_storage_does_not_accept_a_truncated_valid_prefix() {
 #[test]
 fn escaped_history_roundtrips_at_maximum_supported_size() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("notype/history.json");
+    let path = dir.path().join("typeslip/history.json");
     let mut history = History::default();
     let text = format!("Synthetic {}", "\u{1}".repeat(31_990));
     for _ in 0..100 {
@@ -417,7 +417,7 @@ fn escaped_history_roundtrips_at_maximum_supported_size() {
 
 #[test]
 fn tapping_the_hold_key_goes_hands_free_until_the_next_press() {
-    use notype_linux::shortcuts::{Action, Event, Session};
+    use typeslip::shortcuts::{Action, Event, Session};
     let mut s = Session::default();
     assert_eq!(s.event(Event::HoldDown, false), Some(Action::Start));
     assert!(s.holding());
@@ -432,7 +432,7 @@ fn tapping_the_hold_key_goes_hands_free_until_the_next_press() {
 
 #[test]
 fn shortcut_descriptions_become_key_names() {
-    use notype_linux::shortcuts::key_names;
+    use typeslip::shortcuts::key_names;
     assert_eq!(key_names("Ctrl+Alt+Space"), ["Ctrl", "Alt", "Space"]);
     assert_eq!(
         key_names("Press <Control><Super>space"),
@@ -443,8 +443,8 @@ fn shortcut_descriptions_become_key_names() {
 
 #[test]
 fn a_silent_microphone_is_reported_once_and_withdrawn_when_sound_arrives() {
-    use notype_linux::recording::Hearing;
     use std::time::Duration;
+    use typeslip::recording::Hearing;
     let at = Duration::from_secs;
     let mut muted = Hearing::default();
     assert_eq!(muted.update(at(1), 0.0), None);
@@ -461,7 +461,7 @@ fn a_silent_microphone_is_reported_once_and_withdrawn_when_sound_arrives() {
 
 #[test]
 fn a_fitting_general_model_is_chosen_for_local_editing() {
-    use notype_linux::provider::local_model;
+    use typeslip::provider::local_model;
     let model = |name: &str, size: u64| serde_json::json!({"name": name, "size": size});
     let pick = |models: Vec<serde_json::Value>| local_model(&serde_json::json!({"models": models}));
     let installed = |extra: Vec<serde_json::Value>| {
@@ -500,10 +500,32 @@ fn a_fitting_general_model_is_chosen_for_local_editing() {
 
 #[test]
 fn only_this_computer_counts_as_a_local_model_address() {
-    use notype_linux::config::is_loopback;
+    use typeslip::config::is_loopback;
     assert!(is_loopback("http://127.0.0.1:11434/v1"));
     assert!(is_loopback("http://localhost:11434/v1"));
     assert!(is_loopback("http://[::1]:8000/v1"));
     assert!(!is_loopback("https://api.groq.com/openai/v1"));
     assert!(!is_loopback("https://localhost.example.com/v1"));
+}
+
+#[test]
+fn settings_and_notes_move_over_from_the_old_name_once() {
+    use typeslip::config::adopt_old_folder;
+    let root = tempfile::tempdir().unwrap();
+    let old = root.path().join("notype");
+    std::fs::create_dir(&old).unwrap();
+    std::fs::write(old.join("notes.txt"), "synthetic").unwrap();
+    std::fs::write(old.join("typing.token"), "synthetic").unwrap();
+    assert!(adopt_old_folder(root.path()));
+    let new = root.path().join("typeslip");
+    assert_eq!(
+        std::fs::read_to_string(new.join("notes.txt")).unwrap(),
+        "synthetic"
+    );
+    assert!(!new.join("typing.token").exists() && !old.exists());
+
+    // Never over data that is already under the new name.
+    std::fs::create_dir(&old).unwrap();
+    assert!(!adopt_old_folder(root.path()));
+    assert!(old.exists());
 }

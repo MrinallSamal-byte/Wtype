@@ -1,10 +1,10 @@
 //! Explicit, bounded manual diagnostics. Never loads settings, credentials or
 //! providers, and never writes audio. Run only with the desktop user's consent.
-use notype_linux::{capture::Capture, portal, shortcuts::Event};
 use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
+use typeslip::{capture::Capture, portal, shortcuts::Event};
 
 fn microphone() -> Result<(), &'static str> {
     let capture = Capture::start("").map_err(|_| "Microphone worker could not start.")?;

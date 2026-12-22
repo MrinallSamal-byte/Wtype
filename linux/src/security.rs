@@ -19,6 +19,7 @@ fn entry(endpoint: &str) -> Result<keyring::Entry> {
             .map_err(|_| Error::Secret)?;
     store
         .build(
+            // The name keys were first saved under; changing it would lose them.
             "so.notype.linux",
             endpoint,
             Some(&HashMap::from([("target", "default")])),

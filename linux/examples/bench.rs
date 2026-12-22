@@ -4,17 +4,17 @@
 //!
 //! Each file is decoded twice: all at once, and fed to the live pipeline at
 //! speaking speed, timing only the wait after the last sample.
-use notype_linux::{
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use typeslip::{
     audio::Tap,
     audio_dsp::resample,
     engine,
     live::{LocalProvider, Session},
     provider::{HttpProvider, Provider},
     recording::wav,
-};
-use std::{
-    path::PathBuf,
-    time::{Duration, Instant},
 };
 
 /// Minimal reader for test files; skips unknown RIFF chunks.

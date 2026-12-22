@@ -11,7 +11,7 @@ import tomllib
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
-parser.add_argument('--binary', type=Path, default=root / 'target/release/notype-linux')
+parser.add_argument('--binary', type=Path, default=root / 'target/release/typeslip')
 args = parser.parse_args()
 binary = args.binary.resolve()
 if not binary.is_file():
@@ -25,7 +25,7 @@ if epoch <= 0:
     parser.error('Set SOURCE_DATE_EPOCH to the source commit timestamp')
 out = root / 'dist'
 out.mkdir(exist_ok=True)
-with tempfile.TemporaryDirectory(prefix='notype-package-') as scratch:
+with tempfile.TemporaryDirectory(prefix='typeslip-package-') as scratch:
     work = Path(scratch)
     stage = work / 'stage'
     def install(source, target, mode=0o644):
@@ -33,18 +33,18 @@ with tempfile.TemporaryDirectory(prefix='notype-package-') as scratch:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
         dest.chmod(mode)
-    install(binary, 'usr/bin/notype-linux', 0o755)
-    install(root / 'resources/so.notype.linux.desktop', 'usr/share/applications/so.notype.linux.desktop')
-    install(root / 'resources/so.notype.linux.metainfo.xml', 'usr/share/metainfo/so.notype.linux.metainfo.xml')
-    install(root.parent / 'Resources/AppIcon-Source.png', 'usr/share/icons/hicolor/1024x1024/apps/so.notype.linux.png')
+    install(binary, 'usr/bin/typeslip', 0o755)
+    install(root / 'resources/app.typeslip.linux.desktop', 'usr/share/applications/app.typeslip.linux.desktop')
+    install(root / 'resources/app.typeslip.linux.metainfo.xml', 'usr/share/metainfo/app.typeslip.linux.metainfo.xml')
+    install(root / 'resources/app.typeslip.linux.svg', 'usr/share/icons/hicolor/scalable/apps/app.typeslip.linux.svg')
     for font in sorted((root.parent / 'Resources/Fonts').iterdir()):
-        install(font, 'usr/share/fonts/truetype/notype/' + font.name)
-    install(root.parent / 'LICENSE', 'usr/share/doc/notype-linux/copyright')
-    install(root / 'README.md', 'usr/share/doc/notype-linux/README.md')
-    installed_readme = stage / 'usr/share/doc/notype-linux/README.md'
+        install(font, 'usr/share/fonts/truetype/typeslip/' + font.name)
+    install(root.parent / 'LICENSE', 'usr/share/doc/typeslip/copyright')
+    install(root / 'README.md', 'usr/share/doc/typeslip/README.md')
+    installed_readme = stage / 'usr/share/doc/typeslip/README.md'
     installed_readme.write_text(installed_readme.read_text().replace('../docs/linux/', 'linux/'))
     for document in (root.parent / 'docs/linux').glob('*.md'):
-        install(document, Path('usr/share/doc/notype-linux/linux') / document.name)
+        install(document, Path('usr/share/doc/typeslip/linux') / document.name)
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--locked', '--offline', '--format-version', '1', '--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', str(root / 'Cargo.toml')]))
     nodes = {node['id']: node for node in metadata['resolve']['nodes']}
     reachable = set()
@@ -69,20 +69,20 @@ with tempfile.TemporaryDirectory(prefix='notype-package-') as scratch:
         if not notice_files:
             raise SystemExit('Missing license files: ' + package['name'])
         for notice in notice_files:
-            target = Path('usr/share/doc/notype-linux/licenses') / (package['name'] + '-' + package['version']) / notice.relative_to(source)
+            target = Path('usr/share/doc/typeslip/licenses') / (package['name'] + '-' + package['version']) / notice.relative_to(source)
             install(notice, target)
-    install(root.parent / 'docs/linux/DEPENDENCIES.md', 'usr/share/doc/notype-linux/DEPENDENCIES.md')
+    install(root.parent / 'docs/linux/DEPENDENCIES.md', 'usr/share/doc/typeslip/DEPENDENCIES.md')
     # shlibdeps uses the build host's installed library metadata, not guessed ABI floors.
     (work / 'debian').mkdir()
-    (work / 'debian/control').write_text('Source: notype-linux\nMaintainer: Notype contributors <maintainers@example.invalid>\n\nPackage: notype-linux\nArchitecture: amd64\nDescription: Native Linux dictation client\n')
-    deps = subprocess.check_output(['dpkg-shlibdeps', '-O', '-e' + str(stage / 'usr/bin/notype-linux')], cwd=work, text=True).strip()
+    (work / 'debian/control').write_text('Source: typeslip\nMaintainer: Mrinall Samal <maintainers@example.invalid>\n\nPackage: typeslip\nArchitecture: amd64\nDescription: Native Linux dictation client\n')
+    deps = subprocess.check_output(['dpkg-shlibdeps', '-O', '-e' + str(stage / 'usr/bin/typeslip')], cwd=work, text=True).strip()
     if not deps.startswith('shlibs:Depends='):
         raise SystemExit('Could not derive runtime library dependencies')
     depends = deps.removeprefix('shlibs:Depends=')
     (stage / 'DEBIAN').mkdir()
     (stage / 'DEBIAN/control').write_text(
-        f'Package: notype-linux\nVersion: {version}\nArchitecture: {arch}\n'
-        'Maintainer: Notype contributors <maintainers@example.invalid>\n'
+        f'Package: typeslip\nVersion: {version}\nArchitecture: {arch}\n'
+        'Maintainer: Mrinall Samal <maintainers@example.invalid>\n'
         f'Depends: {depends}, libonnxruntime1.23 | libonnxruntime\nRecommends: xdg-desktop-portal, libasound2-plugins, at-spi2-core, xclip, ffmpeg\n'
         'Section: utils\nPriority: optional\n'
         'Description: Native Linux dictation client (development)\n'
@@ -91,6 +91,6 @@ with tempfile.TemporaryDirectory(prefix='notype-package-') as scratch:
     for p in sorted(stage.rglob('*')):
         os.utime(p, (epoch, epoch))
     os.utime(stage, (epoch, epoch))
-    output = out / f'notype-linux_{version}_{arch}.deb'
+    output = out / f'typeslip_{version}_{arch}.deb'
     subprocess.run(['dpkg-deb', '--root-owner-group', '-Zxz', '--build', str(stage), str(output)], check=True)
     print(output)

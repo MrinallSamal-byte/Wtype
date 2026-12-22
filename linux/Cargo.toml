@@ -1,10 +1,10 @@
 [package]
-name = "notype-linux"
+name = "typeslip"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
-description = "Native Linux dictation client for Notype (development)"
+description = "Native Linux dictation client for Typeslip (development)"
 publish = false
 
 [features]
@@ -39,7 +39,7 @@ pangocairo = { version = "0.20", optional = true }
 cairo-rs = { version = "0.20", features = ["png"], optional = true }
 
 [[bin]]
-name = "notype-linux"
+name = "typeslip"
 path = "src/main.rs"
 required-features = ["desktop"]
 

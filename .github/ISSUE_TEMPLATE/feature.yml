@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose an improvement to Notype
+description: Propose an improvement to Typeslip
 title: "[Feature]: "
 labels:
   - enhancement
@@ -16,7 +16,7 @@ body:
     id: behavior
     attributes:
       label: Proposed behavior
-      description: What should Notype do?
+      description: What should Typeslip do?
     validations:
       required: true
 

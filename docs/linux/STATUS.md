@@ -1,4 +1,4 @@
-# Notype Linux — authoritative development status
+# Typeslip Linux — authoritative development status
 
 ## Offline dictation update (22 December 2026)
 
@@ -195,8 +195,8 @@ on Linux. Local loopback tests require socket access in restricted sandboxes.
 Implemented close-to-background (default on), launcher/indicator reopen, Quit cleanup,
 and native banners with Stop/Cancel actions. Automatic insertion is default-off and
 must be saved in Settings. Start from a global shortcut in the destination field;
-Record inside Notype intentionally falls back to manual Copy. Edit Mode also remains
-manual replacement. Notype never starts audio on launch or when closing the window.
+Record inside Typeslip intentionally falls back to manual Copy. Edit Mode also remains
+manual replacement. Typeslip never starts audio on launch or when closing the window.
 
 `insertion.rs` captures a one-use AT-SPI ticket; passwords, selected text, noneditable,
 own-process and oversized fields are refused. Focus/text/caret and active ancestor
@@ -228,7 +228,7 @@ focuses the private Weston window; the app never depends on it for insertion.
 Debian builder and optimized local artifact completed. Two builds from the same
 binary/source timestamp produced byte-identical archives. Extraction, desktop entry
 and package metadata checks passed. No installation/removal was performed.
-Artifact: `linux/dist/notype-linux_0.1.0_amd64.deb` (ignored by Git).
+Artifact: `linux/dist/typeslip_0.1.0_amd64.deb` (ignored by Git).
 Derived runtime dependencies: libasound2t64 >=1.0.29, libc6 >=2.34, libdbus-1-3 >=1.10,
 libgcc-s1 >=4.2, libglib2.0-0t64 >=2.54, libgtk-4-1 >=4.0.
 `dpkg-shlibdeps` emitted build-host usr-merge diversion/staging warnings; package

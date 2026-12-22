@@ -1,10 +1,10 @@
 #![cfg(feature = "desktop")]
-use notype_linux::tray::{self, Action};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
     time::Duration,
 };
+use typeslip::tray::{self, Action};
 use zbus::{
     wire::{OwnedObjectPath, OwnedVariant},
     Proxy,
@@ -25,7 +25,7 @@ impl Watcher {
 #[test]
 #[ignore = "Run with tests/run_desktop.py"]
 fn tray_registration_menu_actions_and_cleanup() {
-    assert_eq!(std::env::var("NOTYPE_DESKTOP_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("TYPESLIP_DESKTOP_TEST").as_deref(), Ok("1"));
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

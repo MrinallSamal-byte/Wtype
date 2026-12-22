@@ -6,7 +6,7 @@ use super::{
     paper::{self, Page},
 };
 use gtk::{prelude::*, Orientation};
-use notype_linux::{config::Config, polish::Style};
+use typeslip::{config::Config, polish::Style};
 
 pub const ENGINES: [&str; 2] = ["local", "cloud"];
 pub const DELIVERIES: [&str; 3] = ["paste", "type", "copy"];
@@ -299,32 +299,24 @@ pub struct Ui {
     pub delete_keys: gtk::Button,
 }
 
-/// The five bars of the notype mark.
+/// A small paper slip with a margin rule and two typed lines.
 fn mark() -> gtk::DrawingArea {
     let area = gtk::DrawingArea::new();
-    area.set_content_width(26);
+    area.set_content_width(24);
     area.set_content_height(22);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|area, cr, _, h| {
-        // `WidgetExt::color` needs GTK 4.10; this works back to 4.0.
-        let color = area.style_context().color();
-        for (i, tall) in [10.0, 17.0, 20.0, 14.0, 9.0].into_iter().enumerate() {
-            let x = 2.0 + i as f64 * 5.0;
-            cr.set_line_width(3.0);
-            cr.set_line_cap(gtk::cairo::LineCap::Round);
-            if i == 2 {
-                cr.set_source_rgb(0.72, 0.28, 0.25);
-            } else {
-                cr.set_source_rgba(
-                    color.red().into(),
-                    color.green().into(),
-                    color.blue().into(),
-                    1.0,
-                );
-            }
-            cr.move_to(x, (f64::from(h) - tall) / 2.0 + 1.0);
-            cr.line_to(x, (f64::from(h) + tall) / 2.0 - 1.0);
-            let _ = cr.stroke();
+    area.set_draw_func(|_, cr, _, h| {
+        let top = (f64::from(h) - 20.0) / 2.0;
+        cr.set_source_rgb(0.945, 0.925, 0.878);
+        cr.rectangle(1.0, top, 22.0, 20.0);
+        let _ = cr.fill();
+        cr.set_source_rgb(0.69, 0.235, 0.205);
+        cr.rectangle(6.0, top, 1.0, 20.0);
+        let _ = cr.fill();
+        cr.set_source_rgb(0.165, 0.157, 0.145);
+        for (y, long) in [(6.0, 11.0), (12.0, 7.0)] {
+            cr.rectangle(9.0, top + y, long, 2.0);
+            let _ = cr.fill();
         }
     });
     area
@@ -335,7 +327,7 @@ fn header(window: &gtk::ApplicationWindow, stack: &gtk::Stack) {
     let brand = row(8);
     brand.set_margin_start(8);
     brand.append(&mark());
-    let word = gtk::Label::new(Some("notype"));
+    let word = gtk::Label::new(Some("typeslip"));
     word.add_css_class("wordmark");
     brand.append(&word);
     header.pack_start(&brand);
@@ -381,7 +373,7 @@ fn header(window: &gtk::ApplicationWindow, stack: &gtk::Stack) {
 
     let quit = stamp("Quit");
     quit.set_action_name(Some("app.quit"));
-    quit.set_tooltip_text(Some("Stop Notype and its shortcut"));
+    quit.set_tooltip_text(Some("Stop Typeslip and its shortcut"));
     header.pack_end(&quit);
     window.set_titlebar(Some(&header));
 }
@@ -389,11 +381,11 @@ fn header(window: &gtk::ApplicationWindow, stack: &gtk::Stack) {
 pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
-        .title("Notype")
+        .title("Typeslip")
         .default_width(760)
         .default_height(760)
         .build();
-    window.add_css_class("notype");
+    window.add_css_class("typeslip");
     let stack = gtk::Stack::new();
     stack.set_hexpand(true);
     stack.set_vexpand(true);
@@ -408,7 +400,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     note.add_css_class("note");
     note.append(&styled("To get started", &["title"]));
     let model_step = Step::new(&note, "1", "Find the speech model", "Choose folder");
-    let typing_step = Step::new(&note, "2", "Let Notype type for you", "Allow typing");
+    let typing_step = Step::new(&note, "2", "Let Typeslip type for you", "Allow typing");
     let shortcut_step = Step::new(&note, "3", "Pick your talk key", "Set shortcut");
     let try_step = Step::new(&note, "4", "Say your first sentence", "");
     home.append(&note);
@@ -473,7 +465,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         e.update_property(&[gtk::accessible::Property::Label(placeholder)]);
         e
     };
-    let fix_heard = part("Notype wrote…");
+    let fix_heard = part("Typeslip wrote…");
     let fix_written = part("It should be…");
     let fix_save = stamp("Remember");
     fix_save.add_css_class("go");
@@ -553,7 +545,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         &stack,
         "words",
         "Your words",
-        "Teach Notype names it gets wrong, and phrases you say often.",
+        "Teach Typeslip names it gets wrong, and phrases you say often.",
     );
     section(&dictionary, "DICTIONARY");
     dictionary.append(&styled(
@@ -723,7 +715,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         &config.toggle_shortcut,
     );
     more.append(&styled(
-        "Your desktop may keep an earlier choice; change it in its keyboard settings. You can also bind “notype-linux --toggle” to any key.",
+        "Your desktop may keep an earlier choice; change it in its keyboard settings. You can also bind “typeslip --toggle” to any key.",
         &["small", "soft"],
     ));
     section(&more, "CLOUD AND AI POLISH");

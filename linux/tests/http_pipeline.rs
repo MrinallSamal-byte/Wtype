@@ -1,14 +1,14 @@
-use notype_linux::{
-    config::Config,
-    pipeline,
-    provider::{HttpProvider, Provider},
-    recording,
-};
 use std::{
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     thread,
     time::Duration,
+};
+use typeslip::{
+    config::Config,
+    pipeline,
+    provider::{HttpProvider, Provider},
+    recording,
 };
 fn request(stream: &mut TcpStream) -> Vec<u8> {
     stream
@@ -161,7 +161,7 @@ fn timeout_is_bounded_and_the_next_request_can_recover() {
     let started = std::time::Instant::now();
     assert!(matches!(
         provider.transcribe(vec![0]),
-        Err(notype_linux::Error::Network)
+        Err(typeslip::Error::Network)
     ));
     assert!(started.elapsed() < Duration::from_secs(4));
     assert_eq!(provider.transcribe(vec![0]).unwrap(), "Synthetic recovery");
@@ -194,7 +194,7 @@ fn oversized_response_is_rejected_before_json_parsing() {
     .unwrap();
     assert!(matches!(
         provider.transcribe(vec![0]),
-        Err(notype_linux::Error::Response)
+        Err(typeslip::Error::Response)
     ));
     server.join().unwrap();
 }
