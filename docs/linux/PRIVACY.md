@@ -46,6 +46,22 @@ disk only if you choose **Save as text**.
 **Fix a word** stores the wrong and corrected words as one dictionary line in the
 settings file.
 
+## Editing highlighted text
+
+Only when you run `notype-linux --edit-selection`, Notype reads the highlighted
+text (the primary selection) and sends it, with your spoken instruction and
+dictionary words, to the text model you configured. With Ollama that stays on
+this computer; with a remote provider it leaves it. The highlight is not stored.
+If nothing new is highlighted, the desktop may still offer an earlier highlight,
+so the floating bar shows the start of the text being edited.
+
+## Kept in memory, and the Notes page
+
+The last dictation is held in memory so it can be pasted again. A cancelled
+recording's audio is held for one minute so the cancel can be undone, then
+discarded. Neither is written to disk. The Notes page is saved as
+`$XDG_DATA_HOME/notype/notes.txt` (mode 0600).
+
 ## Cloud recognition (optional)
 
 On Stop, in-memory mono WAV audio, model and optional spoken language are sent to

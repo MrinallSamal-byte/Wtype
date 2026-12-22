@@ -55,7 +55,7 @@ your desktop's shortcuts do not work, bind any key to `notype-linux --toggle`.
 A sheet of paper in notype's typewriter style. Your words are typed onto it, the
 walnut carriage on the rail is the **Speak** button, and your talk key is drawn as
 keycaps. A short getting-started note stays until setup is done. Tabs: Page,
-Archive, Words, Settings (Ctrl+1 to Ctrl+4). **Esc** cancels a recording.
+Notes, Archive, Words, Settings (Ctrl+1 to Ctrl+5). **Esc** cancels a recording.
 The floating bar is a paper slip that is rubber-stamped when your text lands.
 
 ## What it does
@@ -71,7 +71,28 @@ The floating bar is a paper slip that is rubber-stamped when your text lands.
   remembered in your dictionary.
 * **Transcribe a recording:** choose or drop an audio or video file (up to one
   hour; needs `ffmpeg`), then copy the text or save it.
-* Warns within a few seconds when the microphone is muted or silent.
+* Warns within a few seconds when the microphone is muted or silent, and one
+  minute before a recording reaches its limit.
+* **Undo cancel** brings back a recording cancelled by mistake, for one minute.
+* "number one … number two" makes a numbered list; "camel case", "snake case",
+  "kebab case" and "all caps" shape the words that follow, up to the next pause.
+* **Notes:** a page that stays, for typing or dictating into.
+
+## Extra keys
+
+Add these as custom shortcuts in your desktop's keyboard settings (Settings has a
+button that copies each command):
+
+| Command | Does |
+| --- | --- |
+| `notype-linux --toggle` | Start or finish dictation |
+| `notype-linux --paste-last` | Paste the last dictation again |
+| `notype-linux --edit-selection` | Change the highlighted text by voice |
+
+**Voice editing** needs a text model. Press **Use Ollama** in Settings to use one
+on this computer (start Ollama first), or set your own provider under Advanced.
+On a Ryzen 5 4600H with `qwen2.5-coder:3b`, a first edit took about 7 s and later
+short ones about 1–2 s. The result replaces the highlight; Ctrl+Z undoes it.
 * Cloud transcription, AI polish and Edit Mode remain available as options.
 
 ## Measured speed
@@ -95,8 +116,9 @@ Reproduce with `cargo run --release --example bench -- MODEL_DIR file.wav`.
 
 Physical shortcut delivery, typing permission and pasting on a real GNOME session
 need a manual check; automated tests use a synthetic portal. Accuracy was checked
-on synthetic speech only. There is no per-application style, no Edit Mode on
-selected text, and no on-device rewriting. On GNOME the tray icon needs an
+on synthetic speech only. Reading highlighted text from a real desktop
+session has not been tried. There is no per-application style, because GNOME does
+not tell applications which window has focus, and no syncing between devices. On GNOME the tray icon needs an
 indicator extension.
 
 [Architecture](../docs/linux/ARCHITECTURE.md) ·
