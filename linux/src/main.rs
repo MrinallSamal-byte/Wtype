@@ -17,16 +17,22 @@ fn main() -> gtk::glib::ExitCode {
     let app = gtk::Application::builder()
         .application_id("so.notype.linux")
         .build();
-    // `--toggle` lets any desktop keyboard shortcut control a running Notype.
-    if arguments.iter().any(|a| a == "--toggle")
-        && app.register(None::<&gtk::gio::Cancellable>).is_ok()
-        && app.is_remote()
-    {
-        app.activate_action("toggle-recording", None);
-        if let Some(connection) = app.dbus_connection() {
-            let _ = connection.flush_sync(None::<&gtk::gio::Cancellable>);
+    // Any desktop keyboard shortcut can control a running Notype with these.
+    const REMOTE: [(&str, &str); 2] = [
+        ("--toggle", "toggle-recording"),
+        ("--paste-last", "paste-last"),
+    ];
+    let wanted = REMOTE
+        .iter()
+        .find(|(flag, _)| arguments.iter().any(|a| a == flag));
+    if let Some((_, action)) = wanted {
+        if app.register(None::<&gtk::gio::Cancellable>).is_ok() && app.is_remote() {
+            app.activate_action(action, None);
+            if let Some(connection) = app.dbus_connection() {
+                let _ = connection.flush_sync(None::<&gtk::gio::Cancellable>);
+            }
+            return gtk::glib::ExitCode::SUCCESS;
         }
-        return gtk::glib::ExitCode::SUCCESS;
     }
     app.connect_activate(move |app| {
         if let Some(window) = app.windows().first() {

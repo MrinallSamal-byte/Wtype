@@ -8,6 +8,7 @@ use carriage::Mood;
 use gtk::{glib, prelude::*};
 use notype_linux::{
     audio::Tap,
+    audio_dsp,
     capture::Capture,
     config::{app_path, vocabulary, Config},
     credentials, engine,
@@ -43,6 +44,10 @@ use crate::overlay::{Bar, Command};
 const TAP: Duration = Duration::from_millis(350);
 /// How long without dictation before the speech model is released.
 const IDLE: Duration = Duration::from_secs(600);
+/// A cancelled recording is held in memory this long in case it was a mistake.
+const UNDO: Duration = Duration::from_secs(60);
+/// Warn this long before a recording reaches its limit.
+const LAST_MINUTE: Duration = Duration::from_secs(60);
 /// Cloud uploads have a size limit; on-device dictation can run much longer.
 const CLOUD_SECONDS: u64 = 120;
 const LOCAL_SECONDS: u64 = 600;
@@ -73,6 +78,11 @@ struct State {
     watchdog: Watchdog,
     capture_ready: bool,
     hearing: Hearing,
+    /// The last text dictated, so it can be pasted again. Never written to disk.
+    last: Option<String>,
+    /// Audio of a cancelled recording and when it was cancelled.
+    cancelled_audio: Option<(Instant, Vec<u8>)>,
+    warned_full: bool,
     /// When the speech model was last wanted.
     used: Instant,
     /// The model was released to free memory and returns with the next dictation.
@@ -100,6 +110,11 @@ struct Finished {
     wait: Duration,
     speaking_seconds: f64,
 }
+/// Sound that is transcribed after the fact.
+enum Source {
+    File(PathBuf),
+    Cancelled(Vec<u8>),
+}
 enum Message {
     Devices(Result<Vec<String>>),
     Partial(u64, String),
@@ -115,7 +130,7 @@ enum Message {
     /// Words so far from a file, and the share of it done.
     Reading(u64, String, f32),
     /// The text of a file, and whether the file was too long to finish.
-    Read(u64, Result<(String, bool)>),
+    Read(u64, Result<(String, bool)>, bool),
 }
 
 struct App {
@@ -276,6 +291,9 @@ pub fn build(app: &gtk::Application, background: bool) {
             watchdog: Watchdog::default(),
             capture_ready: false,
             hearing: Hearing::default(),
+            last: None,
+            cancelled_audio: None,
+            warned_full: false,
             used: Instant::now(),
             resting: false,
             selected: None,
@@ -352,6 +370,7 @@ pub fn build(app: &gtk::Application, background: bool) {
         ticks = ticks.wrapping_add(1);
         if ticks.is_multiple_of(15) {
             this.rest_when_idle();
+            this.forget_cancelled();
             this.refresh_setup();
         }
         if this
@@ -502,6 +521,8 @@ impl App {
             s.watchdog = Watchdog::default();
             s.capture_ready = false;
             s.hearing = Hearing::default();
+            s.warned_full = false;
+            s.cancelled_audio = None;
             s.selected = (!selection.trim().is_empty()).then_some(selection);
             s.context = context;
             s.ticket = if s.selected.is_none() && s.config.automatic_insertion {
@@ -665,7 +686,15 @@ impl App {
             if s.lifecycle.phase == Phase::Idle && !s.in_flight {
                 return;
             }
-            s.recorder = None;
+            // Long enough to matter: keep it for a moment in case Esc was a slip.
+            let worth_keeping = s.engine.is_some()
+                && s.capture_ready
+                && s.started.elapsed() >= Duration::from_millis(1500);
+            let recording = s.recorder.take();
+            s.cancelled_audio = recording
+                .filter(|_| worth_keeping)
+                .and_then(|r| r.stop().ok())
+                .map(|audio| (Instant::now(), audio));
             s.live = None;
             s.tap = None;
             s.ticket = None;
@@ -684,7 +713,11 @@ impl App {
         self.clear_page();
         self.app.withdraw_notification("dictation");
         self.bar(Command::Hide);
-        self.status(if waiting {
+        let can_undo = self.state.borrow().cancelled_audio.is_some();
+        self.ui.undo.set_visible(can_undo);
+        self.status(if can_undo {
+            "Cancelled. Undo within a minute if that was a mistake."
+        } else if waiting {
             "Cancelled. Waiting for outstanding work; anything already typed cannot be recalled."
         } else {
             message
@@ -692,7 +725,7 @@ impl App {
     }
 
     fn tick(&self) {
-        let (level, silent, became_ready, fault, full) = {
+        let (level, silent, became_ready, fault, full, nearly_full) = {
             let mut s = self.state.borrow_mut();
             if s.lifecycle.phase != Phase::Recording {
                 return;
@@ -719,8 +752,16 @@ impl App {
             let silent = level
                 .filter(|_| s.capture_ready)
                 .and_then(|level| s.hearing.update(elapsed, level));
-            (level, silent, became_ready, fault, full)
+            let nearly_full = !s.warned_full && elapsed + LAST_MINUTE >= Duration::from_secs(limit);
+            s.warned_full |= nearly_full;
+            (level, silent, became_ready, fault, full, nearly_full)
         };
+        if nearly_full {
+            self.status("One minute left. Finish this thought, then carry on in a new one.");
+            self.bar(Command::Notice {
+                text: "One minute left".into(),
+            });
+        }
         if let Some(level) = level {
             self.ui.carriage.level(level);
             self.bar(Command::Level { value: level });
@@ -765,6 +806,7 @@ impl App {
                     tray::Action::Toggle => "toggle-recording",
                     tray::Action::Cancel => "cancel-recording",
                     tray::Action::Quit => "quit",
+                    tray::Action::PasteLast => "paste-last",
                 },
                 None,
             ),
@@ -774,14 +816,14 @@ impl App {
                 "No top-bar indicator on this desktop. Reopen Notype from the app launcher."
             }),
             Message::ModelFolder(path) => self.ui.model_dir.set_text(&path),
-            Message::OpenFile(path) => self.transcribe_file(path),
+            Message::OpenFile(path) => self.transcribe(Source::File(path)),
             Message::Reading(id, text, done) => {
                 if self.state.borrow().lifecycle.accepts(id) {
                     self.ui.page.write(&text, true);
                     self.status(&format!("Transcribing… {:.0}%", done * 100.0));
                 }
             }
-            Message::Read(id, result) => self.finish_file(id, result),
+            Message::Read(id, result, recovered) => self.finish_file(id, result, recovered),
             Message::Devices(result) => match result {
                 Ok(names) => {
                     let current = self.state.borrow().config.microphone.clone();
@@ -852,8 +894,80 @@ impl App {
         }
     }
 
-    /// Type out an audio or video file. Nothing is sent to another window.
-    fn transcribe_file(&self, path: PathBuf) {
+    fn forget_cancelled(&self) {
+        let expired = {
+            let mut s = self.state.borrow_mut();
+            let expired = s
+                .cancelled_audio
+                .as_ref()
+                .is_some_and(|(at, _)| at.elapsed() >= UNDO);
+            if expired {
+                s.cancelled_audio = None;
+            }
+            expired
+        };
+        if expired {
+            self.ui.undo.set_visible(false);
+        }
+    }
+
+    fn undo_cancel(&self) {
+        let audio = self.state.borrow_mut().cancelled_audio.take();
+        if let Some((_, audio)) = audio {
+            self.transcribe(Source::Cancelled(audio));
+        }
+    }
+
+    /// Put the last dictation into the focused window again.
+    fn paste_last(&self) {
+        let (text, send, method) = {
+            let s = self.state.borrow();
+            if s.lifecycle.phase != Phase::Idle || s.in_flight {
+                return;
+            }
+            let method = if s.config.delivery == "type" {
+                Method::Type
+            } else {
+                Method::Paste
+            };
+            let send = (s.config.delivery != "copy")
+                .then(|| s.typer.as_ref().and_then(Typer::sender))
+                .flatten();
+            (s.last.clone(), send, method)
+        };
+        let Some(text) = text else {
+            return self.bar(Command::Error {
+                message: "Nothing dictated yet".into(),
+            });
+        };
+        match send.filter(|_| !self.ui.window.is_active()) {
+            Some(send) => {
+                std::thread::spawn(move || {
+                    // Let the keys that asked for this be released first.
+                    std::thread::sleep(Duration::from_millis(400));
+                    send(format!("{text} "), false, method);
+                });
+                self.bar(Command::Done {
+                    message: "Pasted again".into(),
+                });
+            }
+            None => {
+                let copied = typer::set_clipboard(&text);
+                self.status(if copied {
+                    "Last dictation copied. Press Ctrl+V to paste."
+                } else {
+                    "Could not copy. Open the Archive or dictate again."
+                });
+                self.bar(Command::Done {
+                    message: "Copied · Ctrl+V".into(),
+                });
+            }
+        }
+    }
+
+    /// Type out an audio or video file, or a recording that was cancelled.
+    /// Nothing is sent to another window.
+    fn transcribe(&self, source: Source) {
         let busy = {
             let s = self.state.borrow();
             s.in_flight || s.saving || s.lifecycle.phase != Phase::Idle
@@ -888,12 +1002,26 @@ impl App {
         self.ui.cancel.set_visible(true);
         self.ui.carriage.button.set_sensitive(false);
         self.ui.carriage.set(Mood::Thinking);
-        self.status("Reading the file…");
+        let recovering = matches!(source, Source::Cancelled(_));
+        self.status(if recovering {
+            "Bringing it back…"
+        } else {
+            "Reading the file…"
+        });
 
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let result = (|| {
-                let media = media::decode(&path)?;
+                let media = match source {
+                    Source::File(path) => media::decode(&path)?,
+                    Source::Cancelled(wav) => {
+                        let (samples, rate) = live::decode_wav(&wav)?;
+                        media::Media {
+                            audio: audio_dsp::resample(&samples, rate),
+                            truncated: false,
+                        }
+                    }
+                };
                 let text = live::transcribe_long(&engine, &media.audio, |text, done| {
                     let _ = tx.send(Message::Reading(generation, text.into(), done));
                     !cancelled.load(Ordering::Acquire)
@@ -903,7 +1031,9 @@ impl App {
                     &text,
                     &polish::Options {
                         remove_fillers: config.remove_fillers,
-                        spoken_commands: false,
+                        // Words in a file are not commands; a recovered
+                        // dictation keeps them.
+                        spoken_commands: recovering && config.spoken_commands,
                         style: polish::Style::Standard,
                         dictionary: &config.vocabulary,
                         snippets: &[],
@@ -911,11 +1041,11 @@ impl App {
                 );
                 Ok((polished.text, media.truncated))
             })();
-            let _ = tx.send(Message::Read(generation, result));
+            let _ = tx.send(Message::Read(generation, result, recovering));
         });
     }
 
-    fn finish_file(&self, id: u64, result: Result<(String, bool)>) {
+    fn finish_file(&self, id: u64, result: Result<(String, bool)>, recovered: bool) {
         let current = {
             let mut s = self.state.borrow_mut();
             s.in_flight = false;
@@ -930,13 +1060,19 @@ impl App {
         match result {
             Ok((text, truncated)) if !text.is_empty() => {
                 self.ui.carriage.set(Mood::Done);
+                let copied = recovered && typer::set_clipboard(&text);
+                self.state.borrow_mut().last = Some(text.clone());
                 self.show_result(&Outcome {
                     raw: String::new(),
                     text,
                     warning: None,
                 });
-                self.ui.save_text.set_visible(true);
-                self.status(if truncated {
+                self.ui.save_text.set_visible(!recovered);
+                self.status(if copied {
+                    "Recovered and copied. Press Ctrl+V to paste it."
+                } else if recovered {
+                    "Recovered."
+                } else if truncated {
                     "Only the first hour was transcribed. Copy it or save it."
                 } else {
                     "Done. Copy it or save it."
@@ -1063,6 +1199,9 @@ impl App {
             });
         }
         self.show_result(&outcome);
+        if outcome.warning.is_none() && !outcome.text.is_empty() {
+            self.state.borrow_mut().last = Some(outcome.text.clone());
+        }
         if matches!(delivered, Delivered::Kept) && outcome.warning.is_none() {
             // Dictating into one of Notype's own boxes.
             if let Some(view) = gtk::prelude::GtkWindowExt::focus(&self.ui.window)
@@ -1188,6 +1327,7 @@ impl App {
         self.ui.fix.set_visible(false);
         self.ui.fix_panel.set_reveal_child(false);
         self.ui.save_text.set_visible(false);
+        self.ui.undo.set_visible(false);
     }
 
     /// Update totals and, if enabled, history.
@@ -1712,7 +1852,7 @@ impl App {
             let path = value.get::<gtk::gio::File>().ok().and_then(|f| f.path());
             match (path, weak.upgrade()) {
                 (Some(path), Some(this)) => {
-                    this.transcribe_file(path);
+                    this.transcribe(Source::File(path));
                     true
                 }
                 _ => false,
@@ -1774,6 +1914,11 @@ impl App {
             });
             self.app.add_action(&action);
         }
+        let paste = gtk::gio::SimpleAction::new("paste-last", None);
+        on!(paste, connect_activate, |this, _, _| this.paste_last());
+        self.app.add_action(&paste);
+        on!(ui.undo, connect_clicked, |this, _| this.undo_cancel());
+
         let show = gtk::gio::SimpleAction::new("show-result", None);
         on!(show, connect_activate, |this, _, _| {
             this.ui.stack.set_visible_child_name("home");

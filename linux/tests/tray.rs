@@ -79,12 +79,13 @@ fn tray_registration_menu_actions_and_cleanup() {
                 .call("GetLayout", &(0i32, -1i32, Vec::<String>::new()))
                 .await
                 .unwrap();
-            assert_eq!((revision, id, children.len()), (1, 0, 4));
+            assert_eq!((revision, id, children.len()), (1, 0, 5));
             for (id, expected) in [
                 (1, Action::Open),
                 (2, Action::Toggle),
                 (3, Action::Cancel),
                 (4, Action::Quit),
+                (5, Action::PasteLast),
             ] {
                 let _: () = menu
                     .call("Event", &(id, "clicked", OwnedVariant::from(0i32), 0u32))

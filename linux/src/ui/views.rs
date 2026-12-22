@@ -223,6 +223,7 @@ pub struct Ui {
     pub keys: Keycaps,
     pub ledger: gtk::Label,
     pub cancel: gtk::Button,
+    pub undo: gtk::Button,
     pub copy: gtk::Button,
     pub fresh: gtk::Button,
     pub fix: gtk::Button,
@@ -441,9 +442,12 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     copy.set_visible(false);
     let fresh = stamp("New page");
     fresh.set_visible(false);
+    let undo = stamp("Undo cancel");
+    undo.set_visible(false);
     let save_text = stamp("Save as text");
     save_text.set_visible(false);
     foot.append(&cancel);
+    foot.append(&undo);
     foot.append(&save_text);
     foot.append(&fix);
     foot.append(&copy);
@@ -740,6 +744,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         keys,
         ledger,
         cancel,
+        undo,
         copy,
         fresh,
         fix,

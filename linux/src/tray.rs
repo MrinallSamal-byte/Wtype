@@ -12,15 +12,17 @@ pub enum Action {
     Toggle,
     Cancel,
     Quit,
+    PasteLast,
 }
 type Dispatch = Arc<dyn Fn(Action) + Send + Sync>;
 type Properties = HashMap<String, OwnedVariant>;
 type Layout = (i32, Properties, Vec<OwnedVariant>);
-const ITEMS: [(i32, &str, Action); 4] = [
+const ITEMS: [(i32, &str, Action); 5] = [
     (1, "Open Notype", Action::Open),
     (2, "Start / stop dictation", Action::Toggle),
     (3, "Cancel dictation", Action::Cancel),
     (4, "Quit Notype", Action::Quit),
+    (5, "Paste last dictation", Action::PasteLast),
 ];
 fn value(text: &str) -> OwnedVariant {
     Variant::from(text)
