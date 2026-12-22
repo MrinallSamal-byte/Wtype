@@ -2,7 +2,41 @@
 
 There is no Notype server, telemetry, analytics, crash upload or automatic updater.
 Starting the app opens no microphone, reads no API key and sends no provider call.
-Microphone capture starts only from Record or a shortcut the user enables.
+Microphone capture starts only from the Speak carriage, the tray, `--toggle`
+or a shortcut the user enables.
+
+## On-device recognition (default)
+
+Audio is recognised by a local model while you speak and is never written to disk
+or sent anywhere. Text cleanup, dictionary and snippets also run locally. No
+network request is made unless **AI polish** is turned on or you use Edit Mode;
+those send text, not audio, to the cleanup provider you configured. Nothing is
+downloaded at run time.
+
+Live words are passed to the floating bar, a child process of Notype, over a
+private pipe. Usage totals (word count, dictation count, durations, active days)
+are kept in `$XDG_DATA_HOME/notype/stats.json`. They contain no dictated text.
+
+## Delivering text to other applications
+
+With permission from the desktop's RemoteDesktop portal (keyboard only), Notype
+sends key presses to the focused window. The desktop asks once; its restore token
+is stored in `$XDG_DATA_HOME/notype/typing.token` (mode 0600). Revoke it in your
+desktop's settings or delete the file.
+
+* **Paste** (default) puts the text on the clipboard and primary selection, presses
+  Shift+Insert, then restores the previous clipboard *text* after 1.5 seconds. To do
+  so it reads the clipboard, holds it in memory and never stores or uploads it. If
+  the clipboard holds an image or files, Notype types instead. Rich formats of
+  copied text are not preserved, restoration may not work on every desktop, and
+  clipboard managers may keep the dictated text.
+* **Type** sends one key per character and never touches the clipboard.
+* **Just copy** places the text on the clipboard.
+
+Text goes to whatever has focus at that moment. Notype cannot tell which
+application or field that is, including password fields.
+
+## Cloud recognition (optional)
 
 On Stop, in-memory mono WAV audio, model and optional spoken language are sent to
 the configured transcription URL. Cleanup sends the transcript, default/custom
@@ -10,6 +44,8 @@ instructions, vocabulary and output language to the configured cleanup URL. Edit
 Mode adds the source text explicitly pasted into Notype. Optional spelling context
 is also explicitly entered. No screen, selected text, window title or application
 metadata is sent to providers. Output is untrusted text, never markup or executable code.
+
+## Accessibility insertion (optional)
 
 Automatic insertion is a separate, default-off opt-in. It subscribes to AT-SPI
 focus state notifications. At recording start and delivery it reads the focused
@@ -25,7 +61,7 @@ unchanged text/caret/focus, writes once, and compares the result. AT-SPI has no 
 compare-and-insert transaction: an application may change between validation and
 the write, and a timed-out write may still complete. Such results are unconfirmed,
 retained, and never automatically retried. Check the destination before Copy.
-No root access, input device access, key simulation or automatic clipboard changes.
+No root access or input device access.
 
 Exact wording with no translation or edit source bypasses cleanup. Empty audio
 and empty transcription skip subsequent calls. No automatic request retry. Cancel
@@ -66,7 +102,7 @@ in-memory results. Generic status notifications contain no dictated text. Tray a
 notification actions can start/stop/cancel dictation; no audio starts on launch or close.
 Explicit Copy replaces the clipboard. Clipboard managers and the destination
 application may retain content. Keep the app open until pasting; clipboard offered
-does not imply successful insertion. No global clipboard reads/restoration occur.
+does not imply successful insertion.
 
 Provider redirects are rejected to avoid credential/content relocation. Remote HTTP,
 embedded URL credentials, query strings and fragments are rejected. Loopback HTTP

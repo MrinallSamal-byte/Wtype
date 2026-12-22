@@ -1,5 +1,17 @@
 # Notype Linux — authoritative development status
 
+## Offline dictation update (22 December 2026)
+
+Branch `feat/linux-offline-flowbar` adds on-device recognition, live decoding, local
+cleanup, a floating bar, portal typing/paste, tap-to-lock and a new window. See
+`linux/README.md` for behaviour and measured speed. Verified: unit and loopback
+tests, the synthetic shortcut and typing portals, and an end-to-end capture from a
+virtual microphone on an off-screen display. Not verified: physical shortcuts,
+real typing/paste, clipboard restoration, real voices and clean-machine packaging.
+The old GTK window test was removed and needs a replacement. `packaging/deb.py`
+and the dependency/license inventory have not been rerun for the new crates.
+The sections below describe the earlier cloud-only build.
+
 ## Objective and release assessment
 
 Build a maintainable native Linux dictation application alongside the intact macOS

@@ -19,6 +19,8 @@ cargo run --locked
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+NOTYPE_PORTAL_TEST=1 dbus-run-session --config-file=tests/session-bus.conf -- \
+  cargo test --locked --test typer -- --ignored
 ```
 
 Core tests without native development libraries:
@@ -27,47 +29,68 @@ Core tests without native development libraries:
 cargo test --locked --no-default-features
 ```
 
-On first launch open Settings, configure both provider URLs/models and API keys,
-then Save. Groq defaults match the macOS app. Matching URLs share a Secret Service
-entry. Blank key fields preserve saved credentials; Delete keys explicitly removes
-them. For local providers, use an HTTP loopback URL and leave keys blank.
+## Install
 
-Refresh microphones in Audio & shortcuts. Select the input, save settings, return
-to Dictation and press Record, speak, then Stop & transcribe. Review the retained
-result and choose Copy, then paste in your destination. Keep Notype open until
-pasted (a hidden background window is fine). Clipboard managers can retain copies.
+```sh
+./install.sh /path/to/parakeet-tdt-0.6b-v3-int8
+```
 
-For supported destination applications, enable **Automatically insert into supported
-focused text fields** in Settings and Save. Enable global shortcuts, focus the text
-field, then dictate using the shortcut. Keep its text, cursor and focus unchanged
-until completion. Notype checks the field and verifies the inserted text. Passwords,
-selections, fields over 32 KB, unsupported apps and changed targets fall back to a
-retained result and explicit Copy. Browser accessibility support varies; Brave is
-not yet verified. Do not retry an unconfirmed insertion before checking the target.
+This builds, then installs for your user only (binary, launcher and icon). The
+model folder needs `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx` and
+`vocab.txt`. Also required: your distribution's `libonnxruntime`, and `xclip` for
+instant paste. `./install.sh --uninstall` removes it.
 
-Closing the main window keeps the app running by default. Reopen from the launcher
-or tray; **Quit** exits and releases capture/shortcuts. The tray needs a compatible
-StatusNotifier host (GNOME installations may lack one). Native desktop banners show
-recording/progress with Stop and Cancel controls without focusing Notype. Your desktop
-controls banner placement/duration and Do Not Disturb may suppress them. These are
-notification banners, not a permanently floating waveform overlay. There is no login autostart.
+## First run
 
-Enable shortcuts explicitly in Audio & shortcuts. A supporting desktop portal
-will ask for approval/bindings. Approved shortcuts are shown in the app; denied,
-timed-out or disconnected sessions can be retried with Enable. Use the actual
-displayed combinations: the desktop may retain older choices instead of your
-preferred triggers. GNOME also requires an installed matching desktop entry.
-Use the window controls if unavailable. The app
-does not register shortcuts, open the microphone or contact providers on startup.
+1. Open Notype from the launcher.
+2. **Allow typing** and approve the desktop dialog, so text appears at your cursor.
+3. **Enable global shortcuts** and choose your keys.
+4. Click into any text field, hold the shortcut, speak, let go.
 
-Edit Mode currently uses text **you paste into Notype**, followed by a spoken
-editing instruction; the result is reviewed and copied manually. Optional context
-is also manually supplied. Opt-in insertion reads the focused field locally for
-change detection, never for provider context; it neither saves nor uploads that
-field. No screenshots are captured. A live default-microphone frame check and GNOME binding approval have
-passed on the development host; physical shortcut delivery remains unverified.
-Synthetic Unicode insertion into a separate real GTK application passed on nested
-Weston Wayland with a private accessibility bus. This does not certify Brave or GNOME.
+Tap the shortcut instead of holding it to go hands-free; tap again to finish. If
+your desktop's shortcuts do not work, bind any key to `notype-linux --toggle`.
+
+## The window
+
+A sheet of paper in notype's typewriter style. Your words are typed onto it, the
+walnut carriage on the rail is the **Speak** button, and your talk key is drawn as
+keycaps. A short getting-started note stays until setup is done. Tabs: Page,
+Archive, Words, Settings (Ctrl+1 to Ctrl+4). **Esc** cancels a recording.
+The floating bar is a paper slip that is rubber-stamped when your text lands.
+
+## What it does
+
+* On-device recognition (Parakeet TDT 0.6B v3, 25 languages): offline, no account,
+  no word limit, up to ten minutes per dictation.
+* Phrases are decoded at each pause and shown live in a floating slip.
+* Removes um/uh and stutters; "scratch that", "new line", "new paragraph",
+  "bullet point", "question mark", "press enter"; "at 2, actually 3" becomes "at 3".
+* Dictionary (`super base => Supabase`), spoken snippets, three writing styles.
+* Paste or type into the focused app, local history with search, usage totals.
+* Cloud transcription, AI polish and Edit Mode remain available as options.
+
+## Measured speed
+
+Ryzen 5 4600H, CPU only, synthetic English speech fed at speaking pace. Time from
+the end of the recording to the finished text:
+
+| Speech | Wait | Decoding everything at the end |
+| --- | --- | --- |
+| 3 s | 0.25 s | 0.2 s |
+| 8 s | 0.45 s | 0.5 s |
+| 15 s | 0.4–0.55 s | 1.0 s |
+| 40 s | 0.7 s | 3.0 s |
+
+Delivery adds about 0.1–0.2 s. The loaded model uses about 1 GB of memory.
+Reproduce with `cargo run --release --example bench -- MODEL_DIR file.wav`.
+
+## Not yet verified or missing
+
+Physical shortcut delivery, typing permission and pasting on a real GNOME session
+need a manual check; automated tests use a synthetic portal. Accuracy was checked
+on synthetic speech only. There is no per-application style, no Edit Mode on
+selected text, and no on-device rewriting. On GNOME the tray icon needs an
+indicator extension.
 
 [Architecture](../docs/linux/ARCHITECTURE.md) ·
 [Status and release blockers](../docs/linux/STATUS.md) ·
@@ -75,9 +98,9 @@ Weston Wayland with a private accessibility bus. This does not certify Brave or 
 [Installation](../docs/linux/INSTALLATION.md) ·
 [Privacy](../docs/linux/PRIVACY.md)
 
-Wayland reliability checks: `python3 tests/run_ui.py --backend wayland` (Weston),
-`python3 tests/run_ui.py --backend x11` (Xvfb), and `python3 tests/run_portal.py`.
-These use isolated synthetic environments, not your actual shortcut permissions.
+The window test that `tests/run_ui.py` drove was tied to the previous layout and
+has been removed; it needs rewriting.
+
 `python3 tests/run_desktop.py` checks insertion/tray protocols.
 `python3 tests/run_ui.py --backend wayland --native-insertion` checks a separate GTK
 target on private nested Weston (requires Xvfb, xdotool and at-spi2-core for tests only).
