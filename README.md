@@ -58,6 +58,8 @@ Built by [@SidhCodez](https://github.com/SidhCodez). Developed on Ubuntu (GNOME,
 
 **Download:** the `.deb` (Ubuntu 24.04+ / Debian 13+, x86-64) installs with `sudo apt install ./notype-linux.deb`, then run `notype-linux` or open Notype from your app menu. Then do step 3 below.
 
+> **On Wayland:** the global shortcut needs your desktop's GlobalShortcuts portal (recent GNOME and KDE have it). If the shortcut doesn't fire, use the **Record** button. Wayland also blocks apps from typing into other windows, so Notype inserts text only where the app supports accessibility (turn on insertion in Settings); everywhere else, your text is copied so you can paste it with Ctrl+V. Thanks to [@SidhCodez](https://github.com/SidhCodez) for testing this on real hardware.
+
 **Or build it from source:**
 
 **1. Install the build tools** (Ubuntu/Debian):
