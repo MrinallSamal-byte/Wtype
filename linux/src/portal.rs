@@ -151,7 +151,7 @@ async fn response(
     Ok(results)
 }
 
-async fn register_host(connection: &Connection) -> Result<(), Failure> {
+pub(crate) async fn register_host(connection: &Connection) -> Result<(), Failure> {
     // Flatpak gets its identity from the sandbox. Native builds must associate
     // this dedicated connection before any portal request (not GTK's connection).
     if std::path::Path::new("/.flatpak-info").exists() {

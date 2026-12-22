@@ -46,3 +46,5 @@ pub mod capture;
 pub mod insertion;
 #[cfg(feature = "desktop")]
 pub mod tray;
+#[cfg(feature = "desktop")]
+pub mod typer;
