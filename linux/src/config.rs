@@ -1,4 +1,7 @@
-use crate::{Error, Result};
+use crate::{
+    polish::{Snippet, Style},
+    Error, Result,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -30,6 +33,21 @@ pub struct Config {
     pub run_in_background: bool,
     pub recording_popup: bool,
     pub automatic_insertion: bool,
+    /// "local" recognises on this computer; "cloud" uses the provider below.
+    pub engine: String,
+    /// Speech model folder; blank uses the per-user data folder.
+    pub model_dir: String,
+    /// Send local transcripts to the cleanup provider as well.
+    pub ai_polish: bool,
+    /// "paste", "type" or "copy".
+    pub delivery: String,
+    pub remove_fillers: bool,
+    pub spoken_commands: bool,
+    pub style: Style,
+    pub snippets: Vec<Snippet>,
+    pub floating_bar: bool,
+    /// Ask for the global shortcuts again at launch.
+    pub shortcuts_enabled: bool,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -53,6 +71,16 @@ impl Default for Config {
             run_in_background: true,
             recording_popup: true,
             automatic_insertion: false,
+            engine: "local".into(),
+            model_dir: String::new(),
+            ai_polish: false,
+            delivery: "paste".into(),
+            remove_fillers: true,
+            spoken_commands: true,
+            style: Style::Standard,
+            snippets: vec![],
+            floating_bar: true,
+            shortcuts_enabled: false,
         }
     }
 }
@@ -60,6 +88,28 @@ impl Config {
     pub fn validate(&self) -> Result<()> {
         if self.schema != 1 {
             return Err(Error::Invalid("Unsupported settings version."));
+        }
+        if !matches!(self.engine.as_str(), "local" | "cloud") {
+            return Err(Error::Invalid("Choose on-device or cloud recognition."));
+        }
+        if !matches!(self.delivery.as_str(), "paste" | "type" | "copy") {
+            return Err(Error::Invalid("Choose how text is delivered."));
+        }
+        if self.model_dir.len() > 4096 || self.model_dir.chars().any(char::is_control) {
+            return Err(Error::Invalid("Model folder is invalid."));
+        }
+        if self.snippets.len() > 100
+            || self.snippets.iter().any(|s| {
+                s.trigger.trim().is_empty()
+                    || s.trigger.len() > 100
+                    || s.text.is_empty()
+                    || s.text.len() > 4000
+                    || s.text.contains('\0')
+            })
+        {
+            return Err(Error::Invalid(
+                "Snippets allow up to 100 entries: a short trigger and up to 4000 characters.",
+            ));
         }
         endpoint(&self.transcription_url, "audio/transcriptions")?;
         endpoint(&self.cleanup_url, "chat/completions")?;
