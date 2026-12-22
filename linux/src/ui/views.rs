@@ -256,6 +256,7 @@ pub struct Ui {
     pub fillers: gtk::Switch,
     pub commands: gtk::Switch,
     pub floating_bar: gtk::Switch,
+    pub free_memory: gtk::Switch,
     pub background: gtk::Switch,
     pub autostart: gtk::Switch,
     pub popup: gtk::Switch,
@@ -572,6 +573,12 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         config.run_in_background,
     );
     let autostart = switch(&settings, "Start when I log in", "", false);
+    let free_memory = switch(
+        &settings,
+        "Free memory when idle",
+        "After 10 quiet minutes, frees about 1 GB. It wakes while you start talking.",
+        config.free_memory_when_idle,
+    );
     let tray_status = styled("", &["small", "soft"]);
     settings.append(&tray_status);
 
@@ -721,6 +728,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         fillers,
         commands,
         floating_bar,
+        free_memory,
         background,
         autostart,
         popup,

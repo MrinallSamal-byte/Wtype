@@ -41,6 +41,8 @@ use crate::overlay::{Bar, Command};
 
 /// A hold shorter than this is a tap, which switches to hands-free.
 const TAP: Duration = Duration::from_millis(350);
+/// How long without dictation before the speech model is released.
+const IDLE: Duration = Duration::from_secs(600);
 /// Cloud uploads have a size limit; on-device dictation can run much longer.
 const CLOUD_SECONDS: u64 = 120;
 const LOCAL_SECONDS: u64 = 600;
@@ -71,6 +73,10 @@ struct State {
     watchdog: Watchdog,
     capture_ready: bool,
     hearing: Hearing,
+    /// When the speech model was last wanted.
+    used: Instant,
+    /// The model was released to free memory and returns with the next dictation.
+    resting: bool,
     selected: Option<String>,
     context: String,
     insertion: Option<Integration>,
@@ -265,6 +271,8 @@ pub fn build(app: &gtk::Application, background: bool) {
             watchdog: Watchdog::default(),
             capture_ready: false,
             hearing: Hearing::default(),
+            used: Instant::now(),
+            resting: false,
             selected: None,
             context: String::new(),
             ticket: None,
@@ -338,6 +346,7 @@ pub fn build(app: &gtk::Application, background: bool) {
         this.tick();
         ticks = ticks.wrapping_add(1);
         if ticks.is_multiple_of(15) {
+            this.rest_when_idle();
             this.refresh_setup();
         }
         if this
@@ -374,8 +383,26 @@ impl App {
         }
     }
 
+    /// Release the speech model once nobody has dictated for a while.
+    fn rest_when_idle(&self) {
+        let mut s = self.state.borrow_mut();
+        let busy = s.lifecycle.phase != Phase::Idle || s.in_flight;
+        let loading = s
+            .engine
+            .as_ref()
+            .is_some_and(|(_, engine)| engine.status().is_none());
+        if busy || loading {
+            s.used = Instant::now();
+        } else if s.config.free_memory_when_idle && s.used.elapsed() >= IDLE && s.engine.is_some() {
+            s.engine = None;
+            s.resting = true;
+        }
+    }
+
     fn load_engine(&self) {
         let mut s = self.state.borrow_mut();
+        s.resting = false;
+        s.used = Instant::now();
         if s.config.engine != "local" {
             s.engine = None;
             return;
@@ -1123,6 +1150,14 @@ impl App {
             true
         } else {
             match &s.engine {
+                None if s.resting => {
+                    ui.model_step.set(
+                        true,
+                        "Resting to save memory. It wakes when you talk.",
+                        false,
+                    );
+                    true
+                }
                 None => {
                     ui.model_step.set(
                         false,
@@ -1340,6 +1375,7 @@ impl App {
         config.remove_fillers = ui.fillers.is_active();
         config.spoken_commands = ui.commands.is_active();
         config.floating_bar = ui.floating_bar.is_active();
+        config.free_memory_when_idle = ui.free_memory.is_active();
         config.run_in_background = ui.background.is_active();
         config.recording_popup = ui.popup.is_active();
         config.automatic_insertion = ui.accessibility.is_active();
@@ -1374,6 +1410,13 @@ impl App {
     fn apply(&self, config: Config) {
         {
             let mut s = self.state.borrow_mut();
+            // Changing where or how speech is recognised wakes a resting model.
+            if config.engine != s.config.engine
+                || config.model_dir != s.config.model_dir
+                || !config.free_memory_when_idle
+            {
+                s.resting = false;
+            }
             if config.automatic_insertion && s.insertion.is_none() {
                 s.insertion = Some(Integration::start());
             }
@@ -1398,7 +1441,7 @@ impl App {
             self.background.borrow_mut().take();
         }
         // A new model or engine loads in the background, ready for next time.
-        if self.phase() == Phase::Idle {
+        if self.phase() == Phase::Idle && !self.state.borrow().resting {
             self.load_engine();
         }
         self.refresh_setup();
@@ -1497,6 +1540,7 @@ impl App {
             fillers.connect_active_notify,
             commands.connect_active_notify,
             floating_bar.connect_active_notify,
+            free_memory.connect_active_notify,
             background.connect_active_notify,
             popup.connect_active_notify,
             accessibility.connect_active_notify,

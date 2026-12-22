@@ -9,7 +9,7 @@ publish = false
 
 [features]
 default = ["desktop"]
-desktop = ["dep:rustix", "dep:ort", "dep:x11rb", "dep:gdk4-x11", "dep:pangocairo", "dep:cairo-rs", "dep:gtk", "dep:cpal", "dep:keyring", "dep:secret-store", "dep:zbus", "dep:tokio", "dep:futures-util"]
+desktop = ["dep:libc", "dep:rustix", "dep:ort", "dep:x11rb", "dep:gdk4-x11", "dep:pangocairo", "dep:cairo-rs", "dep:gtk", "dep:cpal", "dep:keyring", "dep:secret-store", "dep:zbus", "dep:tokio", "dep:futures-util"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -32,6 +32,8 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "
 # The floating dictation bar is an XWayland override-redirect window.
 x11rb = { version = "0.13", optional = true }
 rustix = { version = "1", features = ["stdio"], optional = true }
+# Returns the released speech model's memory to the system.
+libc = { version = "0.2", optional = true }
 gdk4-x11 = { version = "0.9", features = ["xlib"], optional = true }
 pangocairo = { version = "0.20", optional = true }
 cairo-rs = { version = "0.20", features = ["png"], optional = true }

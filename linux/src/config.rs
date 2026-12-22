@@ -46,6 +46,8 @@ pub struct Config {
     pub style: Style,
     pub snippets: Vec<Snippet>,
     pub floating_bar: bool,
+    /// Release the speech model after a while without dictation.
+    pub free_memory_when_idle: bool,
     /// Ask for the global shortcuts again at launch.
     pub shortcuts_enabled: bool,
 }
@@ -80,6 +82,7 @@ impl Default for Config {
             style: Style::Standard,
             snippets: vec![],
             floating_bar: true,
+            free_memory_when_idle: true,
             shortcuts_enabled: false,
         }
     }

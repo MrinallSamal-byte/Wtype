@@ -107,6 +107,16 @@ fn environment() -> Result<&'static Environment> {
     Ok(ENVIRONMENT.get_or_init(|| environment))
 }
 
+/// The allocator keeps freed memory for later; a released model is large
+/// enough that the rest of the desktop should get it back.
+fn release_memory() {
+    #[cfg(target_env = "gnu")]
+    // SAFETY: malloc_trim takes no pointers and may be called from any thread.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 pub struct Engine {
     encoder: Session,
     decoder: Session,
@@ -299,6 +309,9 @@ impl Handle {
                 };
                 let _ = reply.send(result);
             }
+            // Every handle is gone, so the model is no longer wanted.
+            drop(engine);
+            release_memory();
         });
         Self { jobs, state }
     }
