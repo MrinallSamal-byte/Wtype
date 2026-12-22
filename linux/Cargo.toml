@@ -42,5 +42,9 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [[example]]
+name = "bench"
+required-features = ["desktop"]
+
+[[example]]
 name = "desktop_check"
 required-features = ["desktop"]
