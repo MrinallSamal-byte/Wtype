@@ -166,3 +166,44 @@ fn a_correction_becomes_a_dictionary_line_and_fixes_the_page() {
         "We use Supabase.\n\n• Supabase, then lunch"
     );
 }
+
+#[test]
+fn spoken_numbers_make_a_list_and_casing_commands_shape_code_names() {
+    let said = |text: &str| with(text, &[], &[], Style::Standard).0;
+    assert_eq!(
+        said("Shopping, number one, milk, number two eggs. Number three bread"),
+        "Shopping\n1. Milk\n2. Eggs.\n3. Bread"
+    );
+    assert_eq!(
+        said("Number 1 design number 2 build"),
+        "1. Design\n2. Build"
+    );
+    // One on its own, or one that is being talked about, is left as said.
+    assert_eq!(
+        said("That is number one for me"),
+        "That is number one for me"
+    );
+    assert_eq!(
+        said("Our number one goal and our number two goal"),
+        "Our number one goal and our number two goal"
+    );
+
+    assert_eq!(
+        said("Rename it to camel case user profile name."),
+        "Rename it to userProfileName."
+    );
+    assert_eq!(
+        said("Add snake case max retry count, then test"),
+        "Add max_retry_count, then test"
+    );
+    assert_eq!(said("Call it kebab case main nav"), "Call it main-nav");
+    assert_eq!(said("This is all caps urgent."), "This is URGENT.");
+    assert_eq!(
+        said("We write it in camel case here"),
+        "We write it in camel case here"
+    );
+    assert_eq!(
+        said("I prefer the snake case style"),
+        "I prefer the snake case style"
+    );
+}

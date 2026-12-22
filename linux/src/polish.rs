@@ -222,6 +222,117 @@ fn self_correct(list: &mut Vec<Word>) {
     }
 }
 
+/// "number one milk number two eggs" becomes a numbered list. It takes at
+/// least two numbers in order, so a lone "number one priority" stays prose.
+fn numbered_list(list: &mut Vec<Word>) {
+    const NUMBERS: [&str; 10] = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    const ARTICLES: [&str; 6] = ["a", "the", "our", "my", "your", "their"];
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i + 1 < list.len() {
+        let next = list[i + 1].key();
+        let wanted = found.len() + 1;
+        let article =
+            i > 0 && list[i - 1].tail.is_empty() && ARTICLES.contains(&list[i - 1].key().as_str());
+        if !article
+            && list[i].key() == "number"
+            && list[i].tail.is_empty()
+            && (next == wanted.to_string() || NUMBERS.get(wanted - 1) == Some(&next.as_str()))
+        {
+            found.push(i);
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    if found.len() < 2 {
+        return;
+    }
+    // From the end, so earlier positions stay where they are.
+    for (n, &at) in found.iter().enumerate().rev() {
+        if at > 0 && list[at - 1].tail.ends_with([',', ';']) {
+            list[at - 1].tail.pop();
+        }
+        let line = if at == 0 { "" } else { "\n" };
+        let marker = Word {
+            lead: format!("{line}{}. ", n + 1),
+            core: String::new(),
+            tail: String::new(),
+        };
+        list.splice(at..at + 2, [marker]);
+        if at + 1 < list.len() {
+            capitalize(&mut list[at + 1]);
+        }
+    }
+}
+
+/// "camel case user name" becomes "userName". The command covers the words up
+/// to the next punctuation, six at most.
+fn code_case(list: &mut Vec<Word>) {
+    const COMMANDS: [[&str; 2]; 4] = [
+        ["camel", "case"],
+        ["snake", "case"],
+        ["kebab", "case"],
+        ["all", "caps"],
+    ];
+    // Before or after these, the phrase is being talked about, not used.
+    const BEFORE: [&str; 11] = [
+        "a", "an", "the", "in", "use", "using", "with", "of", "called", "or", "and",
+    ];
+    const AFTER: [&str; 9] = [
+        "is", "or", "and", "for", "of", "instead", "naming", "style", "please",
+    ];
+    let mut i = 0;
+    while i + 2 < list.len() {
+        let found = COMMANDS.iter().position(|c| matches(list, i, c));
+        let mentioned =
+            i > 0 && list[i - 1].tail.is_empty() && BEFORE.contains(&list[i - 1].key().as_str())
+                || AFTER.contains(&list[i + 2].key().as_str());
+        let Some(kind) = found.filter(|_| !mentioned && matches!(&*list[i + 1].tail, "" | ","))
+        else {
+            i += 1;
+            continue;
+        };
+        let mut end = i + 2;
+        while end < list.len() && end < i + 8 && !list[end].core.is_empty() {
+            end += 1;
+            if !list[end - 1].tail.is_empty() {
+                break;
+            }
+        }
+        if end == i + 2 {
+            i += 1;
+            continue;
+        }
+        let parts: Vec<String> = list[i + 2..end].iter().map(Word::key).collect();
+        let core = match kind {
+            0 => parts
+                .iter()
+                .enumerate()
+                .map(|(n, part)| {
+                    let mut chars = part.chars();
+                    match chars.next() {
+                        Some(first) if n > 0 => first.to_uppercase().chain(chars).collect(),
+                        _ => part.clone(),
+                    }
+                })
+                .collect(),
+            1 => parts.join("_"),
+            2 => parts.join("-"),
+            _ => parts.join(" ").to_uppercase(),
+        };
+        let joined = Word {
+            lead: list[i].lead.clone(),
+            core,
+            tail: list[end - 1].tail.clone(),
+        };
+        list.splice(i..end, [joined]);
+        i += 1;
+    }
+}
+
 enum Command {
     Break(&'static str),
     Mark(char),
@@ -478,6 +589,8 @@ pub fn polish(input: &str, options: &Options<'_>) -> Polished {
         }
         scratch(&mut list);
         self_correct(&mut list);
+        numbered_list(&mut list);
+        code_case(&mut list);
         spoken_commands(&mut list);
     }
     apply_dictionary(&mut list, options.dictionary);

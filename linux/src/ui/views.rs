@@ -582,7 +582,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     let commands = switch(
         &settings,
         "Obey spoken commands",
-        "“new line”, “bullet point”, “scratch that”, “press enter”",
+        "“new line”, “number one… number two”, “camel case”, “scratch that”, “press enter”",
         config.spoken_commands,
     );
 
