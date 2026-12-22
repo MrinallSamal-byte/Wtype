@@ -45,7 +45,7 @@ bus to test approval, events, changed bindings, cancellation, denial/conflicts,
 timeouts, session closure, service loss, rapid re-enable cleanup and the host identity
 handshake (including older portals without it). No real shortcut is registered.
 The GTK regression includes cancellation during settings save and recovery after
-explicitly clearing synthetic corrupt history. See STATUS.md for actual run results.
+explicitly clearing synthetic corrupt history.
 
 `run_desktop.py` tests the real AT-SPI wire adapter against a separate synthetic
 process: Unicode character/byte offsets, GTK-style states without ENABLED, passwords
@@ -92,7 +92,7 @@ triggers are hints, and GNOME may keep existing combinations.
 Run `cargo audit --file Cargo.lock --deny warnings` with a current RustSec database
 before distribution. No warning/advisory exclusions are part of this project.
 
-## Manual release checklist (pending unless STATUS explicitly says otherwise)
+## Manual release checklist (all pending)
 
 Record distribution/version, session type, compositor/version, audio server,
 input device and destination application for each test. Do not attach real content.
@@ -115,8 +115,7 @@ input device and destination application for each test. Do not attach real conte
 8. Opt-in history, disabled history, corrupt file, storage failure, clear and restart.
 9. Install package in a clean Ubuntu VM, desktop-launch, remove, confirm no process,
    autostart entry or service remains and user data is retained as documented.
-10. Run original `make check` on macOS and perform normal dictation smoke test.
-11. Close while idle/recording/processing, reopen from launcher/indicator; verify
+10. Close while idle/recording/processing, reopen from launcher/indicator; verify
     Stop/Cancel banners, DND behavior, Quit resource cleanup and indicator absence.
 
 Do not mark microphone, Wayland, GNOME/KDE, Secret Service or successful text

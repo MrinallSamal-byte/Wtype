@@ -1,43 +1,4 @@
-# Linux architecture and repository investigation
-
-Baseline: `5d6608f`, originally clean `main`; local work is on
-`feat/native-linux-release`. No remote changes, release workflow changes, version
-changes to macOS, or Swift rewrites. Upstream identity and MIT license are retained.
-
-## macOS implementation
-
-The root Makefile discovers production Swift automatically and explicitly lists
-test dependencies. There is no SPM or Xcode project. CI runs `make check` on macOS;
-dev/main and semver release workflows possess signing credentials and remain
-untouched. CONTRIBUTING and AGENTS require deterministic fixtures and manual
-verification for desktop, permissions, audio and clipboard behavior.
-
-The Sources and Tests directory inventories and declaration maps were reviewed,
-with detailed investigation of these areas:
-
-| Component | Existing responsibility and Linux disposition |
-| --- | --- |
-| App / AppDelegate | SwiftUI menu-bar entry, setup/settings windows, lifecycle and updater scheduling. Replaced by single-instance GTK Application/window. |
-| AppState | Main-actor pipeline, preferences, keychain, shortcuts, context, recording, cleanup, insertion, retry/history. Split into Rust UI orchestration, recording lifecycle and provider-independent pipeline. |
-| AudioRecorder | AVCapture/CoreAudio device selection, buffering, PCM conversion, watchdog and cleanup; file-backed capture and streaming PCM16. Replaced by CPAL callbacks, bounded mono PCM16 memory and WAV encoding. No pause/resume feature was found to port. |
-| TranscriptionService | OpenAI multipart `/audio/transcriptions`, separate URL/key, model/language, 20s configurable timeout. Whisper uses verbose JSON; other models use JSON. Linux ports this contract and rejects malformed success responses. |
-| RealtimeTranscriptionService | WebSocket session configuration, PCM appends, commit/finalization and fallback. Deferred, not represented as working. |
-| PostProcessingService | Literal cleanup, selected-text transformation, custom prompts, vocabulary, output-language directives, model fallback and cooldowns. Linux copies the two default prompts verbatim from source and implements one-model processing with visible raw/source fallback. |
-| TranscriptTextCore | Conservative stock-phrase suppression only with no-speech evidence, subtitle credit matching and instruction-execution/output guards. Linux ports initial stock phrases and a subset of output guards; broader multilingual parity remains. |
-| ShortcutCore / HotkeyManager | Exact matching, sided modifiers, hold/toggle transitions, latch, optional double-tap and per-shortcut cleanup. Linux has portal activation/deactivation with tested hold/toggle/repeat rules; desktop owns actual conflict resolution. |
-| AppContextService | Accessibility metadata/selected text and optional screenshot/context inference. Linux does not silently replicate capture; explicit supplied text is the current fallback. |
-| AppTextInsertionCore / Target | Validated field snapshots, direct writes, paste fallback and duplicate suppression. Linux ports conservative target validation through opt-in AT-SPI; it refuses cross-window delivery and uses explicit Copy fallback. |
-| AppState clipboard integration | Preserves pasteboard items, delayed restore and original-field focus handling. Linux Copy explicitly replaces clipboard and keeps result available. No restoration promise. |
-| KeychainStorage / APIConfigurationDraft | Secure provider credentials and validated settings application. Linux Secret Service entries keyed by provider base URL; no plaintext fallback. |
-| PipelineHistoryStore / Item / Retry | CoreData local pipeline details, selected/context/prompt data, audio references, trimming and recoverable retries. Linux opt-in bounded final-text-only history deliberately retains less sensitive data. |
-| SettingsView / SetupView | Full provider/shortcut/privacy setup and settings. GTK tabs expose implemented controls, disclosure and capability limitations. |
-| UpdateManager | GitHub release selection/download/replacement with macOS validation. No Linux updater/network polling. Use distribution packaging. |
-| Other modules | Typewriter UI/store/sounds, Bluetooth warmup, voice routing, vocabulary notifications, audio interruption, timers and network state are additional macOS behavior, not implicit Linux parity. |
-
-Existing dependency-free Swift tests cover providers/prompts, transport timeout,
-shortcut matching/session transitions, audio timing, insertion/selection capture,
-history retry, keychain migrations, semantic versions and typewriter logic. Linux
-fixtures remain synthetic and never call a real AI provider.
+# Architecture
 
 ## Chosen stack and boundaries
 

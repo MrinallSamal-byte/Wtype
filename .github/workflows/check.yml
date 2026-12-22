@@ -19,37 +19,24 @@ concurrency:
 jobs:
   verify:
     name: Verify
-    runs-on: macos-15
-    timeout-minutes: 15
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Run repository checks
-        run: make check
-
-      - name: Check changed files for whitespace errors
-        if: github.event_name == 'pull_request'
-        run: git diff --check "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}"
-
-  windows:
-    name: Verify Windows client
-    runs-on: windows-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Windows dependencies
-        run: python -m pip install -r Windows/requirements.txt pyinstaller
-      - name: Verify Windows code and tests
+
+      - name: Install build dependencies
         run: |
-          python -m compileall -q Windows
-          python -m unittest discover -s Windows -p 'test_*.py'
-      - name: Build the Windows executable
-        run: ./Windows/build.ps1
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libasound2-dev libdbus-1-dev ffmpeg
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+
+      - name: Format, lint and test
+        working-directory: linux
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked

@@ -100,9 +100,7 @@ highlighted text still need more testing on real desktops.
 
 Typeslip is based on [Notype](https://github.com/nishant-Tiwari24/notype) by
 Nishant Tiwari and its contributors, which began as a fork of
-[FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta. The `Sources/`,
-`Windows/` and `website/` folders are still Notype's macOS app, Windows app and
-site.
+[FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta.
 
 The on-device engine, live floating slip, typewriter design and the features
 above that build on them were added by Mrinall Samal.

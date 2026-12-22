@@ -1,6 +1,6 @@
 # Typeslip for Linux — development
 
-Native Rust + GTK4 application, isolated from the macOS implementation. This is an
+Native Rust + GTK4 application. This is an
 working development implementation, **not a production release candidate**. Background
 operation, native recording banners, a StatusNotifier indicator and opt-in AT-SPI
 insertion are implemented. Cross-desktop and Brave compatibility testing is pending.
@@ -122,7 +122,6 @@ not tell applications which window has focus, and no syncing between devices. On
 indicator extension.
 
 [Architecture](../docs/linux/ARCHITECTURE.md) ·
-[Status and release blockers](../docs/linux/STATUS.md) ·
 [Build/test details](../docs/linux/DEVELOPMENT.md) ·
 [Installation](../docs/linux/INSTALLATION.md) ·
 [Privacy](../docs/linux/PRIVACY.md)

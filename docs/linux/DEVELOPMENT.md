@@ -1,6 +1,6 @@
 # Development
 
-Use a current stable Rust toolchain; tested toolchain is recorded in STATUS.md.
+Use a current stable Rust toolchain; tested on the current stable release.
 `linux/Cargo.lock` is committed for dependency resolution. Native libraries are
 system dependencies, not vendored into the application. Rust GTK bindings target
 GTK >=4.0; no minimum distribution ABI is claimed until a baseline build is tested.
@@ -36,11 +36,6 @@ No compiler, network or AI credentials are needed at runtime. Core-only tests ca
 run with `cargo test --locked --no-default-features`. Integration tests bind only
 127.0.0.1. If a sandbox denies local sockets, run those tests in an allowed local
 execution environment; never replace them with live-provider calls.
-
-The root `make check` still requires macOS/Xcode tools. Run it on a Mac before
-merge; Linux cannot validate AppKit/SwiftUI. Run `git diff --check` on both systems.
-No Linux CI workflow has been added in this stage, keeping signing-enabled
-workflows untouched. A future isolated, unprivileged Linux check job is desirable.
 
 ## Local build without system package installation
 

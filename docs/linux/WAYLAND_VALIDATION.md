@@ -70,4 +70,4 @@ remain after the session closes. They were not silently reset.
 
 Physical GNOME shortcut delivery, KDE, Brave/browser insertion, provider dictation with an
 explicitly authorized account, audio quality/hotplug, real-user keyring unlock,
-clean package install/removal, and macOS checks remain unverified. The user reported successful provider transcription; the agent made no live-provider call. Opt-in insertion now has real GTK Wayland evidence but remains app-dependent. Automatic selection/context/replacement, cross-window original-field targeting, AppImage and Flatpak remain absent. See STATUS.md and CODEX_HANDOFF.md.
+clean package install/removal remain unverified. The user reported successful provider transcription; the agent made no live-provider call. Opt-in insertion now has real GTK Wayland evidence but remains app-dependent. Automatic selection/context/replacement, cross-window original-field targeting, AppImage and Flatpak remain absent.

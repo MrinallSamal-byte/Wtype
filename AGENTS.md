@@ -1,27 +1,19 @@
-# Notype maintenance guide
+# Typeslip maintenance guide
 
-Notype is a native macOS menu-bar dictation app built directly with `swiftc`
-and Make. It does not use Swift Package Manager or an Xcode project. Preserve
-that architecture unless the user explicitly approves a migration.
+Typeslip is a Linux voice-typing app written in Rust with GTK4. Everything it
+builds from is in `linux/`; the typefaces are in `Resources/Fonts/`.
 
 ## Repository map
 
-- `Sources/App.swift` and `Sources/AppDelegate.swift`: app lifecycle.
-- `Sources/AppState.swift`: central pipeline orchestration and shared state.
-- `Sources/AudioRecorder.swift`: microphone capture and audio conversion.
-- `Sources/TranscriptionService.swift` and
-  `Sources/RealtimeTranscriptionService.swift`: transcription providers.
-- `Sources/PostProcessingService.swift`: transcript cleanup and edit mode.
-- `Sources/AppContextService.swift`: foreground-app metadata and screenshots.
-- `Sources/ShortcutCore/`: shortcut models, matching, and session behavior.
-- `Sources/PipelineHistoryStore.swift`: local pipeline history.
-- `Sources/UpdateManager.swift`: update and release behavior.
-- `Sources/SettingsView.swift`, `Sources/SetupView.swift`, and other SwiftUI
-  files: user interface.
-- `Tests/`: dependency-free executable tests.
+- `linux/src/ui/`: the window and the controller that ties the parts together.
+- `linux/src/overlay.rs`: the floating slip, run as a child process.
+- `linux/src/engine.rs`, `live.rs`, `audio_dsp.rs`: on-device recognition.
+- `linux/src/polish.rs`: transcript clean-up and spoken commands.
+- `linux/src/typer.rs`, `portal.rs`, `insertion.rs`: delivery and shortcuts.
+- `linux/src/provider.rs`, `pipeline.rs`, `security.rs`: optional providers.
+- `linux/src/config.rs`, `history.rs`, `stats.rs`: local storage.
+- `linux/tests/`: tests; `linux/packaging/`: the Debian package.
 - `.github/workflows/check.yml`: pull-request verification.
-- `.github/workflows/release.yml`: semver-tagged production release.
-- `.github/workflows/dev-release.yml`: signed development release from `main`.
 
 ## Working rules
 
@@ -38,34 +30,24 @@ that architecture unless the user explicitly approves a migration.
   workflows during ordinary maintenance.
 - Avoid adding dependencies when the standard library or existing frameworks
   are sufficient.
-- Production sources are discovered automatically by the Makefile. Test source
-  dependencies must be listed explicitly in `TEST_PRODUCTION_SOURCES`.
 
 ## Verification
 
-Run before handing off every code change:
+Run in `linux/` before handing off every code change:
 
 ```bash
-make check
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 git diff --check
 ```
 
-`make check` performs a full Swift type-check, compiles and runs deterministic
-tests, validates plist files, and parses repository shell scripts and YAML.
-
-A full app build is usually unnecessary. When a compile-and-bundle check is
-material to the change, use:
-
-```bash
-make ARCH="$(uname -m)" CODESIGN_IDENTITY=-
-```
-
 Do not claim end-to-end behavior is verified from type-checking or a unit test.
-Changes involving microphone capture, global shortcuts, Accessibility, Screen
-Recording, clipboard or paste behavior, updater behavior, or the signed app
-require a documented manual test before merge. An agent may still open a draft
-PR when that verification is clearly marked pending or not run. Do not trigger
-permission prompts or change system permissions without the user's approval.
+Changes involving microphone capture, global shortcuts, accessibility, the
+clipboard or paste behavior, or packaging require a documented manual test
+before merge. An agent may still open a draft PR when that verification is
+clearly marked pending or not run. Do not trigger permission prompts or change
+system permissions without the user's approval.
 
 Every bug fix should add a focused regression test when the behavior can be
 made deterministic. Tests must use synthetic fixtures and mocked or local
@@ -73,7 +55,7 @@ dependencies; they must not call live AI providers.
 
 ## Privacy and security
 
-Notype handles highly sensitive user data. Never commit, print, upload, or
+Typeslip handles highly sensitive user data. Never commit, print, upload, or
 place in test fixtures:
 
 - API keys, signing credentials, or `.env` contents.
@@ -101,7 +83,7 @@ A change is complete only when:
 - The requested behavior is implemented with no unrelated edits.
 - Relevant regression tests were added or the reason they are impractical is
   documented.
-- `make check` and `git diff --check` pass.
+- The verification commands above pass.
 - Required manual testing is complete before merge, or clearly marked pending
   in a draft PR.
 - Privacy, permissions, migration, and release impact are described in the PR.
@@ -113,5 +95,4 @@ A change is complete only when:
 - Flag changes that weaken exact shortcut matching, clipboard restoration,
   update validation, signing, or permission handling without a regression test
   and a documented safe path.
-- Treat workflow changes as sensitive because code executed from `main` can
-  access signing and notarization secrets in the release jobs.
+- Treat workflow changes as sensitive: they run code with repository access.

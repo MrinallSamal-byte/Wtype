@@ -8,7 +8,7 @@
 
 ## Verification
 
-- [ ] `make check`
+- [ ] `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `linux/`
 - [ ] `git diff --check`
 - [ ] Focused regression test added or updated, or no-test reason documented below
 - [ ] Manual app verification completed, if required
@@ -22,11 +22,11 @@ Manual verification performed:
 - [ ] No real API keys, audio, transcripts, screenshots, selected text,
       clipboard contents, window titles, or private provider URLs are included
 - [ ] Data sent to providers is unchanged, or the change is explained below
-- [ ] Credential and Keychain behavior is unchanged, or explained below
-- [ ] macOS permissions and entitlements are unchanged, or explained below
-- [ ] Preferences and pipeline-history compatibility are unchanged, or
+- [ ] Credential and keyring behavior is unchanged, or explained below
+- [ ] Microphone, typing and shortcut permissions are unchanged, or explained below
+- [ ] Settings and history compatibility are unchanged, or
       explained below
-- [ ] Signing, notarization, updates, and GitHub workflows are unchanged, or
+- [ ] Packaging and GitHub workflows are unchanged, or
       explained below
 
 Risk notes:
