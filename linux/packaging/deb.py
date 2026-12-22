@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory(prefix='notype-package-') as scratch:
     install(root / 'resources/so.notype.linux.desktop', 'usr/share/applications/so.notype.linux.desktop')
     install(root / 'resources/so.notype.linux.metainfo.xml', 'usr/share/metainfo/so.notype.linux.metainfo.xml')
     install(root.parent / 'Resources/AppIcon-Source.png', 'usr/share/icons/hicolor/1024x1024/apps/so.notype.linux.png')
+    for font in sorted((root.parent / 'Resources/Fonts').iterdir()):
+        install(font, 'usr/share/fonts/truetype/notype/' + font.name)
     install(root.parent / 'LICENSE', 'usr/share/doc/notype-linux/copyright')
     install(root / 'README.md', 'usr/share/doc/notype-linux/README.md')
     installed_readme = stage / 'usr/share/doc/notype-linux/README.md'
@@ -81,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix='notype-package-') as scratch:
     (stage / 'DEBIAN/control').write_text(
         f'Package: notype-linux\nVersion: {version}\nArchitecture: {arch}\n'
         'Maintainer: Notype contributors <maintainers@example.invalid>\n'
-        f'Depends: {depends}\nRecommends: xdg-desktop-portal, libasound2-plugins, at-spi2-core\n'
+        f'Depends: {depends}, libonnxruntime1.23 | libonnxruntime\nRecommends: xdg-desktop-portal, libasound2-plugins, at-spi2-core, xclip\n'
         'Section: utils\nPriority: optional\n'
         'Description: Native Linux dictation client (development)\n'
         ' Direct providers, background dictation and optional accessibility insertion.\n'
