@@ -414,3 +414,29 @@ fn escaped_history_roundtrips_at_maximum_supported_size() {
     assert_eq!(loaded.entries.len(), 100);
     assert!(loaded.entries.iter().all(|e| e.text == text));
 }
+
+#[test]
+fn tapping_the_hold_key_goes_hands_free_until_the_next_press() {
+    use notype_linux::shortcuts::{Action, Event, Session};
+    let mut s = Session::default();
+    assert_eq!(s.event(Event::HoldDown, false), Some(Action::Start));
+    assert!(s.holding());
+    s.latch();
+    assert_eq!(s.event(Event::HoldUp, false), None);
+    assert_eq!(s.event(Event::HoldDown, false), Some(Action::Stop));
+    assert_eq!(s.event(Event::HoldUp, false), None);
+    // Back to ordinary hold to talk.
+    assert_eq!(s.event(Event::HoldDown, false), Some(Action::Start));
+    assert_eq!(s.event(Event::HoldUp, false), Some(Action::Stop));
+}
+
+#[test]
+fn shortcut_descriptions_become_key_names() {
+    use notype_linux::shortcuts::key_names;
+    assert_eq!(key_names("Ctrl+Alt+Space"), ["Ctrl", "Alt", "Space"]);
+    assert_eq!(
+        key_names("Press <Control><Super>space"),
+        ["Ctrl", "Super", "Space"]
+    );
+    assert!(key_names("  ").is_empty());
+}
