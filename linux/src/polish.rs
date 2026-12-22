@@ -322,6 +322,11 @@ fn apply_dictionary(list: &mut Vec<Word>, dictionary: &[String]) {
         }
         let mut i = 0;
         while i < list.len() {
+            // A bullet or a line break is not part of any word.
+            if list[i].core.is_empty() {
+                i += 1;
+                continue;
+            }
             // Match across split words: "super base" is "Supabase".
             let mut joined = String::new();
             let mut length = 0;
@@ -348,6 +353,42 @@ fn apply_dictionary(list: &mut Vec<Word>, dictionary: &[String]) {
             i += 1;
         }
     }
+}
+
+/// A dictionary line teaching that `heard` is written `written`, or `None` when
+/// the two cannot make one.
+pub fn correction(heard: &str, written: &str) -> Option<String> {
+    let heard = heard.trim().trim_matches(|c: char| !c.is_alphanumeric());
+    let written = written.trim();
+    let usable = |part: &str| {
+        !part.is_empty()
+            && part.len() <= 90
+            && !part.contains("=>")
+            && !part.chars().any(char::is_control)
+    };
+    (usable(heard) && usable(written) && heard != written && heard.split_whitespace().count() <= 5)
+        .then(|| format!("{heard} => {written}"))
+}
+
+/// Add a correction, replacing any earlier one for the same words.
+pub fn learn(dictionary: &mut Vec<String>, line: String) {
+    let heard = |entry: &str| squash(entry.split_once("=>").map_or(entry, |parts| parts.0));
+    let new = heard(&line);
+    dictionary.retain(|entry| heard(entry) != new);
+    dictionary.push(line);
+}
+
+/// Apply one dictionary line to text already on the page, keeping its lines.
+pub fn replace_phrase(text: &str, line: &str) -> String {
+    let rule = [line.to_owned()];
+    text.split('\n')
+        .map(|part| {
+            let mut list = words(part);
+            apply_dictionary(&mut list, &rule);
+            render(&list)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn apply_snippets(text: &str, snippets: &[Snippet]) -> String {

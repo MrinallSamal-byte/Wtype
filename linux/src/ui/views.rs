@@ -225,6 +225,11 @@ pub struct Ui {
     pub cancel: gtk::Button,
     pub copy: gtk::Button,
     pub fresh: gtk::Button,
+    pub fix: gtk::Button,
+    pub fix_panel: gtk::Revealer,
+    pub fix_heard: gtk::Entry,
+    pub fix_written: gtk::Entry,
+    pub fix_save: gtk::Button,
     pub heard: gtk::Expander,
     pub heard_text: gtk::Label,
     pub note: gtk::Box,
@@ -428,14 +433,42 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     foot.append(&status);
     let cancel = stamp("Cancel · Esc");
     cancel.set_visible(false);
+    let fix = stamp("Fix a word");
+    fix.set_visible(false);
+    fix.set_tooltip_text(Some(
+        "Highlight a wrong word, then teach Notype how to write it",
+    ));
     let copy = stamp("Copy");
     copy.set_visible(false);
     let fresh = stamp("New page");
     fresh.set_visible(false);
     foot.append(&cancel);
+    foot.append(&fix);
     foot.append(&copy);
     foot.append(&fresh);
     body.append(&foot);
+    let correction = row(8);
+    correction.set_margin_start(76);
+    correction.set_margin_end(36);
+    let part = |placeholder: &str| {
+        let e = gtk::Entry::new();
+        e.set_placeholder_text(Some(placeholder));
+        e.set_width_chars(12);
+        e.set_hexpand(true);
+        e.update_property(&[gtk::accessible::Property::Label(placeholder)]);
+        e
+    };
+    let fix_heard = part("Notype wrote…");
+    let fix_written = part("It should be…");
+    let fix_save = stamp("Remember");
+    fix_save.add_css_class("go");
+    correction.append(&fix_heard);
+    correction.append(&fix_written);
+    correction.append(&fix_save);
+    let fix_panel = gtk::Revealer::new();
+    fix_panel.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+    fix_panel.set_child(Some(&correction));
+    body.append(&fix_panel);
     let carriage = Carriage::new();
     carriage.button.set_margin_start(10);
     carriage.button.set_margin_end(10);
@@ -700,6 +733,11 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         cancel,
         copy,
         fresh,
+        fix,
+        fix_panel,
+        fix_heard,
+        fix_written,
+        fix_save,
         heard,
         heard_text,
         note,

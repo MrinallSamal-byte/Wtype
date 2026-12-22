@@ -120,6 +120,20 @@ impl Page {
         self.state.borrow().target.iter().collect()
     }
 
+    /// The words the person has highlighted, if any.
+    pub fn selection(&self) -> Option<String> {
+        let (from, to) = self.label.selection_bounds()?;
+        let (from, to) = (from.min(to) as usize, from.max(to) as usize);
+        (to > from).then(|| {
+            self.label
+                .text()
+                .chars()
+                .skip(from)
+                .take(to - from)
+                .collect()
+        })
+    }
+
     pub fn set_placeholder(&self, text: &str) {
         if *self.placeholder.borrow() == text {
             return;

@@ -145,3 +145,24 @@ fn pauses_split_speech_and_silence_does_not() {
     assert!(cuts.len() >= 2);
     assert!(cuts.iter().all(|c| c.len() <= RATE * 24));
 }
+
+#[test]
+fn a_correction_becomes_a_dictionary_line_and_fixes_the_page() {
+    use notype_linux::polish::{correction, learn, replace_phrase};
+    let line = correction(" super base. ", "Supabase").unwrap();
+    assert_eq!(line, "super base => Supabase");
+    assert_eq!(correction("same", "same"), None);
+    assert_eq!(correction("...", "word"), None);
+    assert_eq!(correction("a => b", "c"), None);
+    assert_eq!(correction("one two three four five six", "c"), None);
+
+    let mut words = vec!["Jarvis".to_owned(), "Super Base => Superbass".to_owned()];
+    learn(&mut words, line.clone());
+    assert_eq!(words, ["Jarvis", "super base => Supabase"]);
+
+    // Line breaks and bullets on the page survive the replacement.
+    assert_eq!(
+        replace_phrase("We use super base.\n\n• super base, then lunch", &line),
+        "We use Supabase.\n\n• Supabase, then lunch"
+    );
+}

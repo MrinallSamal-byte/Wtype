@@ -947,6 +947,63 @@ impl App {
         ui.copy.set_label("Copy");
         ui.copy.set_visible(!outcome.text.is_empty());
         ui.fresh.set_visible(!outcome.text.is_empty());
+        ui.fix.set_visible(!outcome.text.is_empty());
+        ui.fix_panel.set_reveal_child(false);
+    }
+
+    /// Open the correction line, filled with whatever is highlighted.
+    fn offer_correction(&self) {
+        let ui = &self.ui;
+        let open = !ui.fix_panel.reveals_child();
+        let selected = ui.page.selection();
+        ui.fix_panel.set_reveal_child(open || selected.is_some());
+        let heard = selected.unwrap_or_default();
+        ui.fix_heard.set_text(heard.trim());
+        ui.fix_written.set_text("");
+        if heard.is_empty() {
+            ui.fix_heard.grab_focus();
+        } else {
+            ui.fix_written.grab_focus();
+        }
+    }
+
+    /// Put a correction in the dictionary and on the page.
+    fn learn_correction(self: &Rc<Self>) {
+        let ui = &self.ui;
+        let Some(line) = polish::correction(&ui.fix_heard.text(), &ui.fix_written.text()) else {
+            return self.status("Give the wrong word, then how it should be written.");
+        };
+        let mut words = vocabulary(&views::contents(&ui.words));
+        polish::learn(&mut words, line.clone());
+        ui.words.buffer().set_text(&words.join("\n"));
+        self.autosave();
+        if !self.state.borrow().config.vocabulary.contains(&line) {
+            return; // The status line says why it could not be saved.
+        }
+        let before = ui.page.text();
+        let after = polish::replace_phrase(&before, &line);
+        ui.page.write(&after, false);
+        ui.fix_panel.set_reveal_child(false);
+        ui.copy.set_label("Copy");
+        // Keep the archived copy of this dictation in step with the page.
+        let archived = {
+            let mut s = self.state.borrow_mut();
+            let path = s.history_path.clone();
+            match s.history.entries.first_mut() {
+                Some(entry) if entry.text == before && before != after => {
+                    entry.text = after;
+                    Some(s.history.save(&path))
+                }
+                _ => None,
+            }
+        };
+        match &archived {
+            Some(Err(e)) => self.status(&e.to_string()),
+            _ => self.status("Remembered. Notype will write it that way from now on."),
+        }
+        if archived.is_some() {
+            self.refresh_history();
+        }
     }
 
     /// Controls as they are while nothing is being recorded.
@@ -961,6 +1018,8 @@ impl App {
         self.ui.heard.set_expanded(false);
         self.ui.copy.set_visible(false);
         self.ui.fresh.set_visible(false);
+        self.ui.fix.set_visible(false);
+        self.ui.fix_panel.set_reveal_child(false);
     }
 
     /// Update totals and, if enabled, history.
@@ -1474,6 +1533,15 @@ impl App {
             button.clipboard().set_text(&this.ui.page.text());
             button.set_label("Copied ✓");
         });
+        on!(ui.fix, connect_clicked, |this, _| this.offer_correction());
+        on!(ui.fix_save, connect_clicked, |this, _| this
+            .learn_correction());
+        on!(ui.fix_heard, connect_activate, |this, _| this
+            .ui
+            .fix_written
+            .grab_focus());
+        on!(ui.fix_written, connect_activate, |this, _| this
+            .learn_correction());
         on!(ui.fresh, connect_clicked, |this, _| {
             this.clear_page();
             this.status("Ready.");
@@ -1487,6 +1555,10 @@ impl App {
             let Some(this) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
+            if key == gtk::gdk::Key::Escape && this.ui.fix_panel.reveals_child() {
+                this.ui.fix_panel.set_reveal_child(false);
+                return glib::Propagation::Stop;
+            }
             if key == gtk::gdk::Key::Escape && this.phase() != Phase::Idle {
                 this.cancel("Cancelled. Nothing was kept.");
                 return glib::Propagation::Stop;
