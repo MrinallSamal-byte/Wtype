@@ -67,6 +67,11 @@ The floating bar is a paper slip that is rubber-stamped when your text lands.
   "bullet point", "question mark", "press enter"; "at 2, actually 3" becomes "at 3".
 * Dictionary (`super base => Supabase`), spoken snippets, three writing styles.
 * Paste or type into the focused app, local history with search, usage totals.
+* **Fix a word:** highlight a wrong word, give the right spelling, and it is
+  remembered in your dictionary.
+* **Transcribe a recording:** choose or drop an audio or video file (up to one
+  hour; needs `ffmpeg`), then copy the text or save it.
+* Warns within a few seconds when the microphone is muted or silent.
 * Cloud transcription, AI polish and Edit Mode remain available as options.
 
 ## Measured speed
@@ -81,7 +86,9 @@ the end of the recording to the finished text:
 | 15 s | 0.4–0.55 s | 1.0 s |
 | 40 s | 0.7 s | 3.0 s |
 
-Delivery adds about 0.1–0.2 s. The loaded model uses about 1 GB of memory.
+Delivery adds about 0.1–0.2 s. The loaded model uses about 1 GB of memory. After
+ten idle minutes it is released (Settings, **Free memory when idle**) and loads
+again, in about 2.2 s, while you start your next dictation.
 Reproduce with `cargo run --release --example bench -- MODEL_DIR file.wav`.
 
 ## Not yet verified or missing

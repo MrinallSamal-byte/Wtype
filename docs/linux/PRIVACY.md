@@ -36,6 +36,16 @@ desktop's settings or delete the file.
 Text goes to whatever has focus at that moment. Notype cannot tell which
 application or field that is, including password fields.
 
+## Recordings you choose to transcribe
+
+A file you pick or drop on the window is decoded by the system's `ffmpeg`,
+restricted to local files, and recognised on this computer. It is never sent to a
+provider, typed into another window or added to the archive. Text is written to
+disk only if you choose **Save as text**.
+
+**Fix a word** stores the wrong and corrected words as one dictionary line in the
+settings file.
+
 ## Cloud recognition (optional)
 
 On Stop, in-memory mono WAV audio, model and optional spoken language are sent to
