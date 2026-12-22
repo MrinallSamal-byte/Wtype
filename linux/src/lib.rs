@@ -5,6 +5,7 @@ pub mod config;
 pub mod credentials;
 pub mod history;
 pub mod pipeline;
+pub mod polish;
 #[cfg(feature = "desktop")]
 pub mod portal;
 pub mod provider;
