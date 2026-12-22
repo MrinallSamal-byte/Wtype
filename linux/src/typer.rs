@@ -356,9 +356,16 @@ enum Previous {
     Other,
 }
 
-fn xclip_output(target: &str) -> Option<Vec<u8>> {
+/// The text highlighted in another app, as far as the desktop shares it.
+pub fn highlighted_text() -> Option<String> {
+    xclip_output("primary", "UTF8_STRING")
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .filter(|text| !text.trim().is_empty())
+}
+
+fn xclip_output(selection: &str, target: &str) -> Option<Vec<u8>> {
     let mut child = Command::new("xclip")
-        .args(["-selection", "clipboard", "-out", "-target", target])
+        .args(["-selection", selection, "-out", "-target", target])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -389,12 +396,12 @@ fn xclip_output(target: &str) -> Option<Vec<u8>> {
 }
 
 fn previous_clipboard() -> Previous {
-    let Some(targets) = xclip_output("TARGETS") else {
+    let Some(targets) = xclip_output("clipboard", "TARGETS") else {
         return Previous::Nothing;
     };
     let targets = String::from_utf8_lossy(&targets).into_owned();
     if targets.lines().any(|t| t == "UTF8_STRING") {
-        xclip_output("UTF8_STRING")
+        xclip_output("clipboard", "UTF8_STRING")
             .and_then(|b| String::from_utf8(b).ok())
             .map_or(Previous::Other, Previous::Text)
     } else if targets

@@ -458,3 +458,52 @@ fn a_silent_microphone_is_reported_once_and_withdrawn_when_sound_arrives() {
     assert_eq!(fine.update(at(1), 0.05), None);
     assert_eq!(fine.update(at(30), 0.0), None);
 }
+
+#[test]
+fn a_fitting_general_model_is_chosen_for_local_editing() {
+    use notype_linux::provider::local_model;
+    let model = |name: &str, size: u64| serde_json::json!({"name": name, "size": size});
+    let pick = |models: Vec<serde_json::Value>| local_model(&serde_json::json!({"models": models}));
+    let installed = |extra: Vec<serde_json::Value>| {
+        let mut models = vec![
+            model("qwen2.5vl:3b", 3_200_000_000),
+            model("qwen2.5:7b", 4_700_000_000),
+            model("tiny:1b", 700_000_000),
+            model("nomic-embed-text", 270_000_000),
+            model("huge:70b", 40_000_000_000),
+        ];
+        models.extend(extra);
+        pick(models)
+    };
+    assert_eq!(installed(vec![]), Some("qwen2.5:7b".into()));
+    assert_eq!(
+        installed(vec![
+            model("qwen2.5-coder:3b-custom", 1_900_000_000),
+            model("qwen2.5-coder:3b", 1_900_000_000),
+        ]),
+        Some("qwen2.5-coder:3b".into())
+    );
+    assert_eq!(
+        installed(vec![
+            model("qwen2.5-coder:3b", 1_900_000_000),
+            model("llama3.2:3b", 2_000_000_000),
+        ]),
+        Some("llama3.2:3b".into())
+    );
+    assert_eq!(
+        pick(vec![model("only-coder:3b", 1)]),
+        Some("only-coder:3b".into())
+    );
+    assert_eq!(pick(vec![model("llava:7b", 1)]), None);
+    assert_eq!(local_model(&serde_json::json!({})), None);
+}
+
+#[test]
+fn only_this_computer_counts_as_a_local_model_address() {
+    use notype_linux::config::is_loopback;
+    assert!(is_loopback("http://127.0.0.1:11434/v1"));
+    assert!(is_loopback("http://localhost:11434/v1"));
+    assert!(is_loopback("http://[::1]:8000/v1"));
+    assert!(!is_loopback("https://api.groq.com/openai/v1"));
+    assert!(!is_loopback("https://localhost.example.com/v1"));
+}

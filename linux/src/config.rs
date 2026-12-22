@@ -205,6 +205,11 @@ pub fn endpoint(base: &str, suffix: &str) -> Result<url::Url> {
     url.set_path(&format!("{}/{}", url.path().trim_end_matches('/'), suffix));
     Ok(url)
 }
+/// A text model on this computer needs no key and may be slow to answer.
+pub fn is_loopback(url: &str) -> bool {
+    url::Url::parse(url.trim())
+        .is_ok_and(|u| matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
+}
 pub fn read_bounded(reader: impl Read, limit: usize) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     reader

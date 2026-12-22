@@ -278,6 +278,9 @@ pub struct Ui {
     pub hold: gtk::Entry,
     pub toggle: gtk::Entry,
     pub shortcut_status: gtk::Label,
+    pub copy_edit_command: gtk::Button,
+    pub copy_paste_command: gtk::Button,
+    pub use_ollama: gtk::Button,
     pub tray_status: gtk::Label,
 
     pub ai_polish: gtk::Switch,
@@ -632,6 +635,33 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     let shortcut_status = styled("Global shortcuts are off.", &["small", "soft"]);
     settings.append(&shortcut_status);
 
+    section(&settings, "MORE KEYS");
+    settings.append(&styled(
+        "Add these in your desktop’s Settings › Keyboard › Custom Shortcuts, with any keys you like.",
+        &["small", "soft"],
+    ));
+    let copy_edit_command = stamp("Copy command");
+    setting(
+        &settings,
+        "Edit highlighted text by voice",
+        "Highlight text, press the key, say the change, press it again.",
+        &copy_edit_command,
+    );
+    let copy_paste_command = stamp("Copy command");
+    setting(
+        &settings,
+        "Paste last dictation",
+        "For when the words went to the wrong place.",
+        &copy_paste_command,
+    );
+    let use_ollama = stamp("Use Ollama");
+    setting(
+        &settings,
+        "Model for voice editing",
+        "Editing needs a text model. Ollama runs one on this computer; or set your own provider under Advanced.",
+        &use_ollama,
+    );
+
     section(&settings, "ON YOUR DESKTOP");
     let floating_bar = switch(
         &settings,
@@ -822,6 +852,9 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         hold,
         toggle,
         shortcut_status,
+        copy_edit_command,
+        copy_paste_command,
+        use_ollama,
         tray_status,
         ai_polish,
         exact,

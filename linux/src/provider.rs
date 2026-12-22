@@ -89,6 +89,35 @@ pub fn transcript(value: &Value) -> Result<String> {
     }
     Ok(text.trim().into())
 }
+/// Choose a model from Ollama's `/api/tags` answer for rewriting text. Models
+/// of about 2–3 GB edit well and answer quickly on a laptop; under that they
+/// often miss the instruction, and far over it they crawl.
+pub fn local_model(tags: &Value) -> Option<String> {
+    const UNSUITED: [&str; 4] = ["embed", "vl:", "llava", "whisper"];
+    const GB: u64 = 1_000_000_000;
+    tags["models"]
+        .as_array()?
+        .iter()
+        .filter_map(|m| Some((m["name"].as_str()?, m["size"].as_u64()?)))
+        .filter(|(name, _)| !UNSUITED.iter().any(|part| name.contains(part)))
+        .max_by_key(|&(name, size)| {
+            let tier = match size {
+                s if (3 * GB / 2..=7 * GB / 2).contains(&s) => 3,
+                s if (7 * GB / 2..=6 * GB).contains(&s) => 2,
+                s if s < 3 * GB / 2 => 1,
+                _ => 0,
+            };
+            // Then a general model over a code one, then a plain name over a
+            // customised copy of it.
+            (
+                tier,
+                !name.contains("coder"),
+                size,
+                std::cmp::Reverse(name.len()),
+            )
+        })
+        .map(|(name, _)| name.to_owned())
+}
 pub fn messages(
     config: &Config,
     raw: &str,

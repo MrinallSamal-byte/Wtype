@@ -10,7 +10,7 @@ use notype_linux::{
     audio::Tap,
     audio_dsp,
     capture::Capture,
-    config::{app_path, atomic_save, read_bounded, vocabulary, Config},
+    config::{app_path, atomic_save, is_loopback, read_bounded, vocabulary, Config},
     credentials, engine,
     history::History,
     insertion::{Delivery, Integration, Ticket},
@@ -18,7 +18,7 @@ use notype_linux::{
     pipeline::{self, Outcome},
     polish::{self, Snippet},
     portal,
-    provider::HttpProvider,
+    provider::{self, HttpProvider},
     recording::{Hearing, Lifecycle, Phase, Watchdog},
     security,
     shortcuts::{key_names, Action, Event, Session},
@@ -84,6 +84,10 @@ struct State {
     /// Audio of a cancelled recording and when it was cancelled.
     cancelled_audio: Option<(Instant, Vec<u8>)>,
     warned_full: bool,
+    /// Text highlighted elsewhere that the next recording is about.
+    command: Option<String>,
+    /// That recording's result goes back over the highlight.
+    replacing: bool,
     /// When the speech model was last wanted.
     used: Instant,
     /// The model was released to free memory and returns with the next dictation.
@@ -106,6 +110,8 @@ enum Delivered {
     Unconfirmed,
 }
 struct Finished {
+    /// The result replaces highlighted text; its words were not spoken.
+    edited: bool,
     outcome: Outcome,
     delivered: Delivered,
     wait: Duration,
@@ -127,6 +133,8 @@ enum Message {
     Tray(tray::Action),
     TrayAvailable(bool),
     ModelFolder(String),
+    /// The model Ollama offers, or why it cannot be used.
+    Ollama(std::result::Result<String, &'static str>),
     OpenFile(PathBuf),
     /// Words so far from a file, and the share of it done.
     Reading(u64, String, f32),
@@ -314,6 +322,8 @@ pub fn build(app: &gtk::Application, background: bool) {
             last: None,
             cancelled_audio: None,
             warned_full: false,
+            command: None,
+            replacing: false,
             used: Instant::now(),
             resting: false,
             selected: None,
@@ -493,7 +503,9 @@ impl App {
     }
 
     fn start_recording(&self) {
-        let selection = views::contents(&self.ui.selected);
+        let highlighted = self.state.borrow_mut().command.take();
+        let replacing = highlighted.is_some();
+        let selection = highlighted.unwrap_or_else(|| views::contents(&self.ui.selected));
         let context = views::contents(&self.ui.context);
         let fail = |message: &str| {
             self.state.borrow_mut().shortcuts.reset();
@@ -566,6 +578,7 @@ impl App {
             s.capture_ready = false;
             s.hearing = Hearing::default();
             s.warned_full = false;
+            s.replacing = replacing;
             s.cancelled_audio = None;
             s.selected = (!selection.trim().is_empty()).then_some(selection);
             s.context = context;
@@ -607,6 +620,7 @@ impl App {
         let selected = s.selected.take();
         let context = std::mem::take(&mut s.context);
         let ticket = s.ticket.take();
+        let replacing = std::mem::take(&mut s.replacing);
         let send = if in_app || config.delivery == "copy" {
             None
         } else {
@@ -642,8 +656,17 @@ impl App {
                     Some(engine) => {
                         let rewrite = config.ai_polish || selected.is_some();
                         let cleanup = if rewrite {
-                            let key = security::load(&config.cleanup_url)?;
-                            Some(HttpProvider::new(config.clone(), String::new(), key)?)
+                            let mut model = config.clone();
+                            let local = is_loopback(&model.cleanup_url);
+                            if local {
+                                // A laptop can take a while to load and answer.
+                                model.timeout_seconds = model.timeout_seconds.max(180);
+                            }
+                            let key = match security::load(&model.cleanup_url) {
+                                Err(_) if local => String::new(),
+                                key => key?,
+                            };
+                            Some(HttpProvider::new(model, String::new(), key)?)
                         } else {
                             None
                         };
@@ -706,7 +729,10 @@ impl App {
                 let delivered = deliver(
                     &outcome,
                     press_enter,
-                    selected.is_some(),
+                    // A requested replacement goes straight back; other
+                    // voice edits are reviewed first.
+                    selected.is_some() && !replacing,
+                    replacing,
                     in_app,
                     &config,
                     send,
@@ -714,6 +740,7 @@ impl App {
                     &cancelled,
                 );
                 Ok(Box::new(Finished {
+                    edited: replacing,
                     outcome,
                     delivered,
                     wait: stopped.elapsed(),
@@ -862,6 +889,7 @@ impl App {
                 "No top-bar indicator on this desktop. Reopen Notype from the app launcher."
             }),
             Message::ModelFolder(path) => self.ui.model_dir.set_text(&path),
+            Message::Ollama(found) => self.use_model(found),
             Message::OpenFile(path) => self.transcribe(Source::File(path)),
             Message::Reading(id, text, done) => {
                 if self.state.borrow().lifecycle.accepts(id) {
@@ -997,6 +1025,91 @@ impl App {
         if let Some((_, audio)) = audio {
             self.transcribe(Source::Cancelled(audio));
         }
+    }
+
+    /// Start or finish a spoken change to the text highlighted elsewhere.
+    fn edit_selection(&self) {
+        match self.phase() {
+            Phase::Recording => return self.stop_recording(),
+            Phase::Idle => {}
+            _ => return,
+        }
+        let Some(text) = typer::highlighted_text() else {
+            self.status("Highlight some text first, then press your edit key.");
+            return self.bar(Command::Error {
+                message: "Highlight some text first".into(),
+            });
+        };
+        let start: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let preview: String = start.chars().take(60).collect();
+        let more = if preview.len() < start.len() {
+            "…"
+        } else {
+            ""
+        };
+        self.state.borrow_mut().command = Some(text);
+        self.start_recording();
+        self.state.borrow_mut().command = None;
+        if self.phase() == Phase::Recording {
+            self.state.borrow_mut().shortcuts.begin_manual();
+            // Say what will change: the highlight may not be what was meant.
+            self.bar(Command::Partial {
+                text: format!("Editing “{preview}{more}”. Say the change."),
+            });
+            self.status("Say how the highlighted text should change.");
+        }
+    }
+
+    /// Point voice editing at a model served by Ollama on this computer.
+    fn find_ollama(&self) {
+        self.status("Looking for Ollama…");
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let answer = reqwest::blocking::Client::builder()
+                .timeout(Duration::from_secs(5))
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .ok()
+                .and_then(|client| client.get("http://127.0.0.1:11434/api/tags").send().ok())
+                .and_then(|response| response.json::<serde_json::Value>().ok());
+            let found = match answer {
+                None => Err("Ollama is not running. Start it, then try again."),
+                Some(tags) => provider::local_model(&tags)
+                    .ok_or("Ollama has no suitable model yet. Download one with “ollama pull”."),
+            };
+            let _ = tx.send(Message::Ollama(found));
+        });
+    }
+
+    fn use_model(&self, found: std::result::Result<String, &'static str>) {
+        let model = match found {
+            Ok(model) => model,
+            Err(problem) => return self.status(problem),
+        };
+        self.ui.cleanup_url.set_text("http://127.0.0.1:11434/v1");
+        self.ui.cleanup_model.set_text(&model);
+        let mut config = self.collect();
+        config.cleanup_url = "http://127.0.0.1:11434/v1".into();
+        config.cleanup_model = model.clone();
+        let saved = config.save(&self.state.borrow().config_path);
+        match saved {
+            Ok(()) => {
+                self.apply(config);
+                self.status(&format!("Voice editing now uses {model} on this computer."));
+            }
+            Err(e) => self.status(&e.to_string()),
+        }
+    }
+
+    /// Copy the command a desktop shortcut should run.
+    fn copy_command(&self, button: &gtk::Button, flag: &str) {
+        let program = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.to_str().map(str::to_owned))
+            .unwrap_or_else(|| "notype-linux".into());
+        button.clipboard().set_text(&format!("{program} {flag}"));
+        button.set_label("Copied ✓");
     }
 
     /// Put the last dictation into the focused window again.
@@ -1266,6 +1379,7 @@ impl App {
             }
         };
         let Finished {
+            edited,
             outcome,
             delivered,
             wait,
@@ -1296,6 +1410,7 @@ impl App {
         }
         let seconds = wait.as_secs_f64();
         let (short, long) = match delivered {
+            Delivered::Typed if edited => ("Replaced", "Replaced your highlighted text"),
             Delivered::Typed => ("Typed", "Typed into your app"),
             Delivered::Inserted => ("Inserted", "Inserted into your app"),
             Delivered::Copied => ("Copied · Ctrl+V", "Copied. Press Ctrl+V to paste"),
@@ -1310,7 +1425,12 @@ impl App {
                 self.ui.carriage.set(Mood::Idle);
                 self.status(warning);
                 self.bar(Command::Error {
-                    message: "Polish failed. Open Notype".into(),
+                    message: if edited {
+                        "Edit failed. Open Notype"
+                    } else {
+                        "Polish failed. Open Notype"
+                    }
+                    .into(),
                 });
             }
             None => {
@@ -1320,7 +1440,9 @@ impl App {
                     message: format!("{short} · {seconds:.2} s"),
                 });
                 self.banner("Notype", long, false);
-                self.record(&outcome.text, speaking_seconds, wait);
+                if !edited {
+                    self.record(&outcome.text, speaking_seconds, wait);
+                }
             }
         }
     }
@@ -2005,6 +2127,14 @@ impl App {
         on!(paste, connect_activate, |this, _, _| this.paste_last());
         self.app.add_action(&paste);
         on!(ui.undo, connect_clicked, |this, _| this.undo_cancel());
+        let edit = gtk::gio::SimpleAction::new("edit-selection", None);
+        on!(edit, connect_activate, |this, _, _| this.edit_selection());
+        self.app.add_action(&edit);
+        on!(ui.use_ollama, connect_clicked, |this, _| this.find_ollama());
+        on!(ui.copy_edit_command, connect_clicked, |this, button| this
+            .copy_command(button, "--edit-selection"));
+        on!(ui.copy_paste_command, connect_clicked, |this, button| this
+            .copy_command(button, "--paste-last"));
         on!(ui.notes_dictate, connect_clicked, |this, _| manual(&this));
         on!(ui.notes_copy, connect_clicked, |this, button| {
             button
@@ -2338,6 +2468,7 @@ fn deliver(
     outcome: &Outcome,
     press_enter: bool,
     editing: bool,
+    replacing: bool,
     in_app: bool,
     config: &Config,
     send: Option<impl FnOnce(String, bool, Method) -> bool>,
@@ -2354,10 +2485,10 @@ fn deliver(
     if let Some(send) = send {
         let mut text = outcome.text.clone();
         // The next dictation should not run into this one.
-        if !press_enter && !text.ends_with(char::is_whitespace) {
+        if !press_enter && !replacing && !text.ends_with(char::is_whitespace) {
             text.push(' ');
         }
-        let method = if config.delivery == "type" {
+        let method = if config.delivery == "type" && !replacing {
             Method::Type
         } else {
             Method::Paste

@@ -18,9 +18,10 @@ fn main() -> gtk::glib::ExitCode {
         .application_id("so.notype.linux")
         .build();
     // Any desktop keyboard shortcut can control a running Notype with these.
-    const REMOTE: [(&str, &str); 2] = [
+    const REMOTE: [(&str, &str); 3] = [
         ("--toggle", "toggle-recording"),
         ("--paste-last", "paste-last"),
+        ("--edit-selection", "edit-selection"),
     ];
     let wanted = REMOTE
         .iter()
