@@ -1,0 +1,1814 @@
+mod carriage;
+mod keys;
+mod paper;
+mod style;
+mod views;
+
+use carriage::Mood;
+use gtk::{glib, prelude::*};
+use notype_linux::{
+    audio::Tap,
+    capture::Capture,
+    config::{app_path, vocabulary, Config},
+    credentials, engine,
+    history::History,
+    insertion::{Delivery, Integration, Ticket},
+    live,
+    pipeline::{self, Outcome},
+    polish::{self, Snippet},
+    portal,
+    provider::HttpProvider,
+    recording::{Lifecycle, Phase, Watchdog},
+    security,
+    shortcuts::{key_names, Action, Event, Session},
+    stats::Stats,
+    tray,
+    typer::{self, Method, Typer},
+    Error, Result,
+};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    time::{Duration, Instant},
+};
+
+use crate::overlay::{Bar, Command};
+
+/// A hold shorter than this is a tap, which switches to hands-free.
+const TAP: Duration = Duration::from_millis(350);
+/// Cloud uploads have a size limit; on-device dictation can run much longer.
+const CLOUD_SECONDS: u64 = 120;
+const LOCAL_SECONDS: u64 = 600;
+
+struct State {
+    config: Config,
+    config_path: PathBuf,
+    history_path: PathBuf,
+    stats_path: PathBuf,
+    token_path: PathBuf,
+    history: History,
+    history_broken: bool,
+    stats: Stats,
+    lifecycle: Lifecycle,
+    recorder: Option<Capture>,
+    tap: Option<Box<dyn Fn() -> Option<Tap>>>,
+    live: Option<live::Session>,
+    engine: Option<(PathBuf, engine::Handle)>,
+    in_flight: bool,
+    cancelled: Option<Arc<AtomicBool>>,
+    saving: bool,
+    portal_generation: u64,
+    portal_stop: Option<tokio::sync::oneshot::Sender<()>>,
+    bindings: Option<portal::Bindings>,
+    shortcuts: Session,
+    started: Instant,
+    pressed: Instant,
+    watchdog: Watchdog,
+    capture_ready: bool,
+    selected: Option<String>,
+    context: String,
+    insertion: Option<Integration>,
+    ticket: Option<Ticket>,
+    typer: Option<Typer>,
+    bar: Bar,
+}
+
+enum Delivered {
+    Nothing,
+    Typed,
+    Inserted,
+    Copied,
+    /// Left in Notype: dictated here, or needs review.
+    Kept,
+    Unconfirmed,
+}
+struct Finished {
+    outcome: Outcome,
+    delivered: Delivered,
+    wait: Duration,
+    speaking_seconds: f64,
+}
+enum Message {
+    Devices(Result<Vec<String>>),
+    Partial(u64, String),
+    Processing(u64),
+    Done(u64, Result<Box<Finished>>),
+    Saved(Result<Box<Config>>),
+    KeysDeleted(Result<()>),
+    Shortcut(u64, portal::Notice),
+    Tray(tray::Action),
+    TrayAvailable(bool),
+    ModelFolder(String),
+}
+
+struct App {
+    app: gtk::Application,
+    ui: views::Ui,
+    state: RefCell<State>,
+    tx: mpsc::Sender<Message>,
+    pending_save: Cell<Option<Instant>>,
+    background: RefCell<Option<gtk::gio::ApplicationHoldGuard>>,
+    tray_stop: RefCell<Option<tokio::sync::oneshot::Sender<()>>>,
+}
+
+fn today() -> i64 {
+    glib::DateTime::now_local()
+        .map(|d| (d.to_unix() + d.utc_offset().as_seconds()).div_euclid(86_400))
+        .unwrap_or_default()
+}
+fn clock(timestamp: u64) -> String {
+    i64::try_from(timestamp)
+        .ok()
+        .and_then(|t| glib::DateTime::from_unix_local(t).ok())
+        .and_then(|d| d.format("%e %b · %H:%M").ok())
+        .map(|s| s.trim().to_owned())
+        .unwrap_or_default()
+}
+fn autostart_path() -> Option<PathBuf> {
+    // app_path yields <config>/notype/<file>; autostart sits beside notype.
+    let inside = app_path("XDG_CONFIG_HOME", ".config", "any").ok()?;
+    Some(
+        inside
+            .parent()?
+            .parent()?
+            .join("autostart/so.notype.linux.desktop"),
+    )
+}
+fn set_autostart(enabled: bool) -> Result<()> {
+    let path = autostart_path().ok_or(Error::Storage)?;
+    if !enabled {
+        return match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Error::Storage),
+            _ => Ok(()),
+        };
+    }
+    let binary = std::env::current_exe().map_err(|_| Error::Storage)?;
+    let quoted = binary.to_str().ok_or(Error::Storage)?;
+    if quoted.contains(['"', '\n', '\\', '$', '`', '%']) {
+        return Err(Error::Invalid(
+            "Notype's folder name cannot be used at login.",
+        ));
+    }
+    std::fs::create_dir_all(path.parent().ok_or(Error::Storage)?)
+        .and_then(|_| {
+            std::fs::write(
+                &path,
+                format!("[Desktop Entry]\nType=Application\nName=Notype\nExec=\"{quoted}\" --background\nIcon=so.notype.linux\nX-GNOME-Autostart-enabled=true\n"),
+            )
+        })
+        .map_err(|_| Error::Storage)
+}
+
+fn banner(app: &gtk::Application, title: &str, body: &str, recording: bool) {
+    let notification = gtk::gio::Notification::new(title);
+    notification.set_body(Some(body));
+    notification.set_default_action("app.show-result");
+    if recording {
+        notification.set_priority(gtk::gio::NotificationPriority::High);
+        notification.add_button("Stop & transcribe", "app.stop-recording");
+        notification.add_button("Cancel", "app.cancel-recording");
+    }
+    app.send_notification(Some("dictation"), &notification);
+}
+
+fn fatal(app: &gtk::Application, message: &str) {
+    let window = gtk::ApplicationWindow::builder()
+        .application(app)
+        .title("Notype — Startup error")
+        .default_width(440)
+        .default_height(180)
+        .build();
+    let text = gtk::Label::new(Some(message));
+    text.set_wrap(true);
+    text.set_margin_top(24);
+    text.set_margin_bottom(24);
+    text.set_margin_start(24);
+    text.set_margin_end(24);
+    window.set_child(Some(&text));
+    window.present();
+}
+
+pub fn build(app: &gtk::Application, background: bool) {
+    let paths = (|| {
+        Ok::<_, Error>((
+            app_path("XDG_CONFIG_HOME", ".config", "settings.json")?,
+            app_path("XDG_DATA_HOME", ".local/share", "history.json")?,
+            app_path("XDG_DATA_HOME", ".local/share", "stats.json")?,
+            app_path("XDG_DATA_HOME", ".local/share", "typing.token")?,
+        ))
+    })();
+    let (config_path, history_path, stats_path, token_path) = match paths {
+        Ok(p) => p,
+        Err(e) => return fatal(app, &e.to_string()),
+    };
+    let mut config = match Config::load(&config_path) {
+        Ok(c) => c,
+        Err(e) => return fatal(app, &e.to_string()),
+    };
+    let (history, history_broken) = match History::load(&history_path) {
+        Ok(h) => (h, false),
+        Err(_) => (History::default(), true),
+    };
+    if history_broken {
+        config.save_history = false;
+    }
+    let local_ready = config.engine == "local"
+        && engine::model_dir(&config.model_dir).is_ok_and(|d| engine::model_present(&d));
+    // On-device dictation needs no setup at all.
+    if local_ready && !config.setup_complete {
+        config.setup_complete = true;
+        let _ = config.save(&config_path);
+    }
+    style::install();
+    let (tx, rx) = mpsc::channel();
+    let (click_tx, clicks) = mpsc::channel();
+    let ui = views::build(app, &config);
+    ui.history_opt
+        .set_active(config.save_history && !history_broken);
+    ui.history_opt.set_sensitive(!history_broken);
+    ui.autostart
+        .set_active(autostart_path().is_some_and(|p| p.exists()));
+
+    let this = Rc::new(App {
+        app: app.clone(),
+        ui,
+        state: RefCell::new(State {
+            insertion: config.automatic_insertion.then(Integration::start),
+            stats: Stats::load(&stats_path),
+            config,
+            config_path,
+            history_path,
+            stats_path,
+            token_path,
+            history,
+            history_broken,
+            lifecycle: Lifecycle::default(),
+            recorder: None,
+            tap: None,
+            live: None,
+            engine: None,
+            in_flight: false,
+            cancelled: None,
+            saving: false,
+            portal_generation: 0,
+            portal_stop: None,
+            bindings: None,
+            shortcuts: Session::default(),
+            started: Instant::now(),
+            pressed: Instant::now(),
+            watchdog: Watchdog::default(),
+            capture_ready: false,
+            selected: None,
+            context: String::new(),
+            ticket: None,
+            typer: None,
+            bar: Bar::new(click_tx),
+        }),
+        tx,
+        pending_save: Cell::new(None),
+        background: RefCell::new(None),
+        tray_stop: RefCell::new(None),
+    });
+    this.status(if history_broken {
+        "History could not be loaded. Existing data has not been changed; repair it before enabling history."
+    } else {
+        "Ready."
+    });
+    this.load_engine();
+    this.connect();
+    this.refresh_history();
+    this.refresh_snippets();
+    this.refresh_stats();
+    this.refresh_setup();
+
+    if background || this.state.borrow().config.run_in_background {
+        *this.background.borrow_mut() = Some(app.hold());
+    }
+    if !background {
+        this.ui.window.present();
+    }
+    {
+        let mut s = this.state.borrow_mut();
+        if s.config.floating_bar {
+            s.bar.warm();
+        }
+        // Permissions granted before are restored without asking again.
+        if s.config.delivery != "copy" && s.token_path.exists() {
+            s.typer = Some(Typer::start(s.token_path.clone()));
+        }
+    }
+    if this.state.borrow().config.shortcuts_enabled {
+        this.start_shortcuts();
+    }
+
+    let tray_tx = this.tx.clone();
+    let ready_tx = this.tx.clone();
+    *this.tray_stop.borrow_mut() = Some(tray::start(
+        move |action| {
+            let _ = tray_tx.send(Message::Tray(action));
+        },
+        move |ready| {
+            let _ = ready_tx.send(Message::TrayAvailable(ready));
+        },
+    ));
+
+    let weak = this.ui.window.downgrade();
+    let mut ticks = 0u32;
+    glib::timeout_add_local(Duration::from_millis(33), move || {
+        if weak.upgrade().is_none() {
+            return glib::ControlFlow::Break;
+        }
+        while let Ok(message) = rx.try_recv() {
+            this.receive(message);
+        }
+        while let Ok(click) = clicks.try_recv() {
+            match click.as_str() {
+                "stop" if this.phase() == Phase::Recording => this.toggle_recording(),
+                "cancel" => this.cancel("Recording cancelled."),
+                _ => {}
+            }
+        }
+        this.tick();
+        ticks = ticks.wrapping_add(1);
+        if ticks.is_multiple_of(15) {
+            this.refresh_setup();
+        }
+        if this
+            .pending_save
+            .get()
+            .is_some_and(|at| at.elapsed() >= Duration::from_millis(600))
+        {
+            this.autosave();
+        }
+        glib::ControlFlow::Continue
+    });
+}
+
+impl App {
+    fn status(&self, text: &str) {
+        self.ui.status.set_text(text);
+    }
+    fn phase(&self) -> Phase {
+        self.state.borrow().lifecycle.phase
+    }
+    fn bar(&self, command: Command) {
+        let mut s = self.state.borrow_mut();
+        if s.config.floating_bar {
+            s.bar.send(&command);
+        }
+    }
+    fn banner(&self, title: &str, body: &str, recording: bool) {
+        let wanted = {
+            let s = self.state.borrow();
+            s.config.recording_popup && !s.config.floating_bar
+        };
+        if wanted {
+            banner(&self.app, title, body, recording);
+        }
+    }
+
+    fn load_engine(&self) {
+        let mut s = self.state.borrow_mut();
+        if s.config.engine != "local" {
+            s.engine = None;
+            return;
+        }
+        let Ok(dir) = engine::model_dir(&s.config.model_dir) else {
+            return;
+        };
+        if s.engine.as_ref().is_some_and(|(d, _)| *d == dir) {
+            return;
+        }
+        s.engine = engine::model_present(&dir).then(|| (dir.clone(), engine::Handle::start(dir)));
+    }
+
+    fn toggle_recording(&self) {
+        match self.phase() {
+            Phase::Idle => self.start_recording(),
+            Phase::Recording => self.stop_recording(),
+            _ => {}
+        }
+    }
+
+    fn start_recording(&self) {
+        let selection = views::contents(&self.ui.selected);
+        let context = views::contents(&self.ui.context);
+        let fail = |message: &str| {
+            self.state.borrow_mut().shortcuts.reset();
+            self.status(message);
+            self.bar(Command::Error {
+                message: message.into(),
+            });
+        };
+        {
+            let s = self.state.borrow();
+            if s.in_flight || s.saving || s.lifecycle.phase != Phase::Idle {
+                return;
+            }
+        }
+        if selection.len() > 32000 || context.len() > 8000 {
+            return fail("Edit source or context exceeds its limit.");
+        }
+        self.load_engine();
+        {
+            // The desktop can end a typing session, for example on screen lock.
+            let mut s = self.state.borrow_mut();
+            let lost = s
+                .typer
+                .as_ref()
+                .is_some_and(|t| t.state() == typer::State::Unavailable);
+            if lost && s.config.delivery != "copy" && s.token_path.exists() {
+                s.typer = Some(Typer::start(s.token_path.clone()));
+            }
+        }
+        {
+            let s = self.state.borrow();
+            if s.config.engine == "local" && s.engine.is_none() {
+                drop(s);
+                return fail("Speech model not found. Choose its folder on the home page.");
+            }
+            if !s.config.setup_complete && s.config.engine != "local" {
+                drop(s);
+                return fail("Save provider settings before recording.");
+            }
+        }
+        let microphone = self.state.borrow().config.microphone.clone();
+        let recorder = match Capture::start(&microphone) {
+            Ok(recorder) => recorder,
+            Err(e) => return fail(&e.to_string()),
+        };
+        let generation;
+        {
+            let mut s = self.state.borrow_mut();
+            let Some(id) = s.lifecycle.start() else {
+                return;
+            };
+            generation = id;
+            s.tap = Some(Box::new(recorder.tap()));
+            s.live = match &s.engine {
+                Some((_, engine)) => {
+                    let tx = self.tx.clone();
+                    Some(live::Session::start(
+                        engine.clone(),
+                        recorder.tap(),
+                        move |text| {
+                            let _ = tx.send(Message::Partial(generation, text));
+                        },
+                    ))
+                }
+                None => None,
+            };
+            s.recorder = Some(recorder);
+            s.started = Instant::now();
+            s.watchdog = Watchdog::default();
+            s.capture_ready = false;
+            s.selected = (!selection.trim().is_empty()).then_some(selection);
+            s.context = context;
+            s.ticket = if s.selected.is_none() && s.config.automatic_insertion {
+                s.insertion.as_ref().and_then(Integration::prepare)
+            } else {
+                None
+            };
+        }
+        self.ui.stack.set_visible_child_name("home");
+        self.clear_page();
+        self.ui.page.write("", true);
+        self.ui.cancel.set_visible(true);
+        self.ui.keys.press(true);
+        self.ui.carriage.set(Mood::Listening);
+        self.status("Listening…");
+        self.bar(Command::Listening { hands_free: false });
+        self.banner("Notype · Listening", "Speak now.", true);
+    }
+
+    fn stop_recording(&self) {
+        let stopped = Instant::now();
+        let in_app = self.ui.window.is_active();
+        let mut s = self.state.borrow_mut();
+        let Some(generation) = s.lifecycle.stop() else {
+            return;
+        };
+        let (Some(recorder), config) = (s.recorder.take(), s.config.clone()) else {
+            return;
+        };
+        s.in_flight = true;
+        s.tap = None;
+        let cancelled = Arc::new(AtomicBool::new(false));
+        s.cancelled = Some(cancelled.clone());
+        let session = s.live.take();
+        let engine = s.engine.as_ref().map(|(_, e)| e.clone());
+        let selected = s.selected.take();
+        let context = std::mem::take(&mut s.context);
+        let ticket = s.ticket.take();
+        let send = if in_app || config.delivery == "copy" {
+            None
+        } else {
+            s.typer.as_ref().and_then(Typer::sender)
+        };
+        drop(s);
+
+        self.ui.carriage.button.set_sensitive(false);
+        self.ui.carriage.set(Mood::Thinking);
+        self.ui.keys.press(false);
+        self.status("Finishing the line…");
+        self.bar(Command::Thinking);
+        self.banner("Notype · Transcribing", "Processing your recording…", false);
+
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let result = (|| {
+                let check = || {
+                    if cancelled.load(Ordering::Acquire) {
+                        Err(Error::Cancelled)
+                    } else {
+                        Ok(())
+                    }
+                };
+                let audio = recorder.stop()?;
+                let speaking_seconds = live::decode_wav(&audio)
+                    .map(|(samples, rate)| samples.len() as f64 / f64::from(rate))?;
+                check()?;
+                let processing = || {
+                    let _ = tx.send(Message::Processing(generation));
+                };
+                let outcome = match engine {
+                    Some(engine) => {
+                        let rewrite = config.ai_polish || selected.is_some();
+                        let cleanup = if rewrite {
+                            let key = security::load(&config.cleanup_url)?;
+                            Some(HttpProvider::new(config.clone(), String::new(), key)?)
+                        } else {
+                            None
+                        };
+                        let mut run = config.clone();
+                        if !rewrite {
+                            run.exact_wording = true;
+                            run.output_language.clear();
+                        }
+                        let provider = live::LocalProvider::new(engine, session, cleanup);
+                        pipeline::run_cancellable(
+                            &provider,
+                            &run,
+                            audio,
+                            selected.as_deref(),
+                            &context,
+                            processing,
+                            &cancelled,
+                        )?
+                    }
+                    None => {
+                        let a = security::load(&config.transcription_url)?;
+                        check()?;
+                        let b = if config.exact_wording
+                            && config.output_language.is_empty()
+                            && selected.is_none()
+                        {
+                            String::new()
+                        } else {
+                            security::load(&config.cleanup_url)?
+                        };
+                        let provider = HttpProvider::new(config.clone(), a, b)?;
+                        pipeline::run_cancellable(
+                            &provider,
+                            &config,
+                            audio,
+                            selected.as_deref(),
+                            &context,
+                            processing,
+                            &cancelled,
+                        )?
+                    }
+                };
+                check()?;
+                let mut outcome = outcome;
+                let mut press_enter = false;
+                if outcome.warning.is_none() && selected.is_none() {
+                    let polished = polish::polish(
+                        &outcome.text,
+                        &polish::Options {
+                            remove_fillers: config.remove_fillers,
+                            spoken_commands: config.spoken_commands,
+                            style: config.style,
+                            dictionary: &config.vocabulary,
+                            snippets: &config.snippets,
+                        },
+                    );
+                    outcome.text = polished.text;
+                    press_enter = polished.press_enter;
+                }
+                let delivered = deliver(
+                    &outcome,
+                    press_enter,
+                    selected.is_some(),
+                    in_app,
+                    &config,
+                    send,
+                    ticket,
+                    &cancelled,
+                );
+                Ok(Box::new(Finished {
+                    outcome,
+                    delivered,
+                    wait: stopped.elapsed(),
+                    speaking_seconds,
+                }))
+            })();
+            let _ = tx.send(Message::Done(generation, result));
+        });
+    }
+
+    /// Stop everything in progress without producing text.
+    fn cancel(&self, message: &str) {
+        let waiting;
+        {
+            let mut s = self.state.borrow_mut();
+            if s.lifecycle.phase == Phase::Idle && !s.in_flight {
+                return;
+            }
+            s.recorder = None;
+            s.live = None;
+            s.tap = None;
+            s.ticket = None;
+            if let Some(cancelled) = &s.cancelled {
+                cancelled.store(true, Ordering::Release);
+            }
+            s.lifecycle.cancel();
+            s.shortcuts.reset();
+            s.selected = None;
+            s.context.clear();
+            waiting = s.in_flight;
+        }
+        self.ui.carriage.button.set_sensitive(!waiting);
+        self.ui.carriage.set(Mood::Idle);
+        self.idle_controls();
+        self.clear_page();
+        self.app.withdraw_notification("dictation");
+        self.bar(Command::Hide);
+        self.status(if waiting {
+            "Cancelled. Waiting for outstanding work; anything already typed cannot be recalled."
+        } else {
+            message
+        });
+    }
+
+    fn tick(&self) {
+        let (level, became_ready, fault, full) = {
+            let mut s = self.state.borrow_mut();
+            if s.lifecycle.phase != Phase::Recording {
+                return;
+            }
+            let level = s.tap.as_ref().and_then(|t| t()).map(|t| t.level());
+            let mut became_ready = false;
+            if !s.capture_ready && s.recorder.as_ref().is_some_and(Capture::ready) {
+                s.capture_ready = true;
+                s.started = Instant::now();
+                s.watchdog = Watchdog::default();
+                became_ready = true;
+            }
+            let elapsed = s.started.elapsed();
+            let frames = s.recorder.as_ref().map(Capture::frames).unwrap_or(0);
+            let fault = s.recorder.as_ref().is_some_and(Capture::failed)
+                || (s.recorder.is_some() && s.watchdog.stalled(elapsed, frames));
+            let limit = if s.engine.is_some() {
+                LOCAL_SECONDS
+            } else {
+                CLOUD_SECONDS
+            };
+            let full = s.recorder.as_ref().is_some_and(Capture::full)
+                || elapsed >= Duration::from_secs(limit);
+            (level, became_ready, fault, full)
+        };
+        if let Some(level) = level {
+            self.ui.carriage.level(level);
+            self.bar(Command::Level { value: level });
+        }
+        if became_ready && self.ui.page.text().is_empty() {
+            self.status("Listening. Speak normally.");
+        }
+        if fault {
+            self.cancel("Microphone disconnected or capture failed. Reconnect and retry.");
+            self.bar(Command::Error {
+                message: "Microphone unavailable".into(),
+            });
+            self.banner(
+                "Notype · Microphone unavailable",
+                "Recording stopped.",
+                false,
+            );
+        } else if full {
+            self.stop_recording();
+        }
+    }
+
+    fn receive(self: &Rc<Self>, message: Message) {
+        match message {
+            Message::Tray(action) => self.app.activate_action(
+                match action {
+                    tray::Action::Open => "show-result",
+                    tray::Action::Toggle => "toggle-recording",
+                    tray::Action::Cancel => "cancel-recording",
+                    tray::Action::Quit => "quit",
+                },
+                None,
+            ),
+            Message::TrayAvailable(available) => self.ui.tray_status.set_text(if available {
+                "Top-bar indicator connected."
+            } else {
+                "No top-bar indicator on this desktop. Reopen Notype from the app launcher."
+            }),
+            Message::ModelFolder(path) => self.ui.model_dir.set_text(&path),
+            Message::Devices(result) => match result {
+                Ok(names) => {
+                    let current = self.state.borrow().config.microphone.clone();
+                    let list = &self.ui.mic_names;
+                    let mut entries: Vec<&str> = vec!["System default"];
+                    entries.extend(names.iter().map(String::as_str));
+                    if !current.is_empty() && !names.contains(&current) {
+                        entries.push(&current);
+                    }
+                    let selected = entries.iter().position(|n| *n == current).unwrap_or(0);
+                    list.splice(0, list.n_items(), &entries);
+                    self.ui.mic.set_selected(selected as u32);
+                }
+                Err(e) => self.status(&e.to_string()),
+            },
+            Message::Partial(id, text) => {
+                let current = {
+                    let s = self.state.borrow();
+                    s.lifecycle.accepts(id)
+                };
+                if current {
+                    self.ui.page.write(&text, true);
+                    self.bar(Command::Partial { text });
+                }
+            }
+            Message::Processing(id) => {
+                let current = {
+                    let mut s = self.state.borrow_mut();
+                    let current =
+                        s.lifecycle.accepts(id) && s.lifecycle.phase == Phase::Transcribing;
+                    if current {
+                        s.lifecycle.phase = Phase::Processing;
+                    }
+                    current
+                };
+                if current {
+                    self.status("Polishing…");
+                    self.banner("Notype · Polishing", "Applying your preferences…", false);
+                }
+            }
+            Message::Done(id, result) => self.finish(id, result),
+            Message::Saved(result) => {
+                self.ui.save.set_sensitive(true);
+                self.state.borrow_mut().saving = false;
+                match result {
+                    Ok(config) => {
+                        self.apply(*config);
+                        self.status("Settings saved.");
+                    }
+                    Err(e) => self.status(&format!(
+                        "{e} Settings were not applied; a key may already have been stored."
+                    )),
+                }
+            }
+            Message::KeysDeleted(result) => {
+                self.state.borrow_mut().saving = false;
+                self.status(
+                    &result
+                        .map(|_| "Provider keys deleted.".to_owned())
+                        .unwrap_or_else(|e| {
+                            format!("{e} Some keys may already have been deleted.")
+                        }),
+                );
+            }
+            Message::Shortcut(generation, _)
+                if generation != self.state.borrow().portal_generation => {}
+            Message::Shortcut(_, notice) => self.shortcut(notice),
+        }
+    }
+
+    fn finish(self: &Rc<Self>, id: u64, result: Result<Box<Finished>>) {
+        let current = {
+            let mut s = self.state.borrow_mut();
+            s.in_flight = false;
+            s.cancelled = None;
+            let current = s.lifecycle.finish(id);
+            if current {
+                s.shortcuts.reset();
+            }
+            current
+        };
+        self.ui.carriage.button.set_sensitive(true);
+        self.idle_controls();
+        if !current {
+            // Cancelled, but keys may already have reached the other window.
+            if let Ok(f) = &result {
+                if matches!(
+                    f.delivered,
+                    Delivered::Typed | Delivered::Inserted | Delivered::Unconfirmed
+                ) {
+                    self.show_result(&f.outcome);
+                    return self.status(
+                        "It was already typed before you cancelled. Check before repeating.",
+                    );
+                }
+            }
+            return self.status("Cancelled.");
+        }
+        let finished = match result {
+            Ok(f) => *f,
+            Err(e) => {
+                let message = e.to_string();
+                self.ui.carriage.set(Mood::Idle);
+                self.ui.page.clear();
+                self.status(&message);
+                self.bar(Command::Error { message });
+                return self.banner(
+                    "Notype · Dictation failed",
+                    "Open Notype for details.",
+                    false,
+                );
+            }
+        };
+        let Finished {
+            outcome,
+            delivered,
+            wait,
+            speaking_seconds,
+        } = finished;
+        if outcome.text.is_empty() && matches!(delivered, Delivered::Nothing) {
+            self.ui.carriage.set(Mood::Idle);
+            self.ui.page.clear();
+            self.status("I didn't catch any words. Try again, a little closer to the mic.");
+            return self.bar(Command::Error {
+                message: "No speech heard".into(),
+            });
+        }
+        self.show_result(&outcome);
+        if matches!(delivered, Delivered::Kept) && outcome.warning.is_none() {
+            // Dictating into one of Notype's own boxes.
+            if let Some(view) = gtk::prelude::GtkWindowExt::focus(&self.ui.window)
+                .and_downcast::<gtk::TextView>()
+                .filter(|v| v.is_editable() && *v != self.ui.selected)
+            {
+                view.buffer().insert_at_cursor(&outcome.text);
+            }
+        }
+        let seconds = wait.as_secs_f64();
+        let (short, long) = match delivered {
+            Delivered::Typed => ("Typed", "Typed into your app"),
+            Delivered::Inserted => ("Inserted", "Inserted into your app"),
+            Delivered::Copied => ("Copied · Ctrl+V", "Copied. Press Ctrl+V to paste"),
+            Delivered::Unconfirmed => (
+                "Check the app",
+                "Not sure it arrived. Check the app before pasting again",
+            ),
+            _ => ("Ready", "Done"),
+        };
+        match &outcome.warning {
+            Some(warning) => {
+                self.ui.carriage.set(Mood::Idle);
+                self.status(warning);
+                self.bar(Command::Error {
+                    message: "Polish failed. Open Notype".into(),
+                });
+            }
+            None => {
+                self.ui.carriage.set(Mood::Done);
+                self.status(&format!("{long} · {seconds:.2} s"));
+                self.bar(Command::Done {
+                    message: format!("{short} · {seconds:.2} s"),
+                });
+                self.banner("Notype", long, false);
+                self.record(&outcome.text, speaking_seconds, wait);
+            }
+        }
+    }
+
+    /// Put the finished words on the page.
+    fn show_result(&self, outcome: &Outcome) {
+        let ui = &self.ui;
+        ui.page.write(&outcome.text, false);
+        ui.heard_text.set_text(&outcome.raw);
+        ui.heard
+            .set_visible(!outcome.raw.is_empty() && outcome.raw != outcome.text);
+        ui.copy.set_label("Copy");
+        ui.copy.set_visible(!outcome.text.is_empty());
+        ui.fresh.set_visible(!outcome.text.is_empty());
+    }
+
+    /// Controls as they are while nothing is being recorded.
+    fn idle_controls(&self) {
+        self.ui.cancel.set_visible(false);
+        self.ui.keys.press(false);
+    }
+
+    fn clear_page(&self) {
+        self.ui.page.clear();
+        self.ui.heard.set_visible(false);
+        self.ui.heard.set_expanded(false);
+        self.ui.copy.set_visible(false);
+        self.ui.fresh.set_visible(false);
+    }
+
+    /// Update totals and, if enabled, history.
+    fn record(self: &Rc<Self>, text: &str, speaking_seconds: f64, wait: Duration) {
+        if text.is_empty() {
+            return;
+        }
+        let mut failed = false;
+        {
+            let mut s = self.state.borrow_mut();
+            s.stats.record(
+                text.split_whitespace().count() as u64,
+                speaking_seconds,
+                wait.as_millis() as u64,
+                today(),
+            );
+            let _ = s.stats.save(&s.stats_path);
+            if s.config.save_history {
+                let path = s.history_path.clone();
+                failed = s
+                    .history
+                    .append(text)
+                    .and_then(|_| s.history.save(&path))
+                    .is_err();
+            }
+        }
+        if failed {
+            self.status("Result retained, but history could not be saved.");
+        }
+        self.refresh_stats();
+        self.refresh_history();
+    }
+
+    fn refresh_stats(&self) {
+        let s = self.state.borrow();
+        let stats = &s.stats;
+        let minutes = stats.minutes_saved();
+        let saved = if minutes >= 90.0 {
+            format!("{:.1} hours", minutes / 60.0)
+        } else {
+            format!("{minutes:.0} min")
+        };
+        let streak = stats.streak(today());
+        let mut line = String::new();
+        if stats.words > 0 {
+            line = format!("{} words spoken", stats.words);
+            if minutes >= 1.0 {
+                line.push_str(&format!(" · {saved} saved over typing"));
+            }
+            if streak > 1 {
+                line.push_str(&format!(" · {streak} days running"));
+            }
+        }
+        self.ui.ledger.set_text(&line);
+        if let Ok(date) = glib::DateTime::now_local().and_then(|d| d.format("%e %B %Y")) {
+            self.ui.dateline.set_text(date.trim());
+        }
+    }
+
+    fn refresh_history(self: &Rc<Self>) {
+        let list = &self.ui.history_list;
+        while let Some(child) = list.first_child() {
+            list.remove(&child);
+        }
+        let needle = self.ui.history_search.text().to_lowercase();
+        let s = self.state.borrow();
+        let mut shown = 0;
+        for (index, entry) in s.history.entries.iter().enumerate() {
+            if !needle.is_empty() && !entry.text.to_lowercase().contains(&needle) {
+                continue;
+            }
+            shown += 1;
+            let line = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let when = views::styled(&clock(entry.timestamp).to_uppercase(), &["postmark"]);
+            when.set_hexpand(true);
+            head.append(&when);
+            let copy = views::stamp("Copy");
+            let value = entry.text.clone();
+            copy.connect_clicked(move |button| {
+                button.clipboard().set_text(&value);
+                button.set_label("Copied ✓");
+            });
+            head.append(&copy);
+            let remove = views::stamp("Delete");
+            let weak = Rc::downgrade(self);
+            remove.connect_clicked(move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.delete_entry(index);
+                }
+            });
+            head.append(&remove);
+            line.append(&head);
+            let text = views::styled(&entry.text, &["quote"]);
+            text.set_selectable(true);
+            line.append(&text);
+            list.append(&line);
+        }
+        list.set_visible(shown > 0);
+        self.ui
+            .clear_history
+            .set_visible(!s.history.entries.is_empty());
+        self.ui
+            .history_search
+            .set_visible(!s.history.entries.is_empty());
+        self.ui.history_empty.set_visible(shown == 0);
+        self.ui.history_empty.set_text(if !needle.is_empty() {
+            "Nothing matches that."
+        } else if s.config.save_history {
+            "Nothing here yet. Your next dictation will be filed."
+        } else {
+            "The archive is off, so nothing is kept. Tick the box above to start one."
+        });
+    }
+
+    fn delete_entry(self: &Rc<Self>, index: usize) {
+        let saved = {
+            let mut s = self.state.borrow_mut();
+            if index >= s.history.entries.len() {
+                return;
+            }
+            s.history.entries.remove(index);
+            s.history.save(&s.history_path)
+        };
+        if let Err(e) = saved {
+            self.status(&e.to_string());
+        }
+        // Rebuild after the button's handler has returned.
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(this) = weak.upgrade() {
+                this.refresh_history();
+            }
+        });
+    }
+
+    fn refresh_snippets(self: &Rc<Self>) {
+        let list = &self.ui.snippet_list;
+        while let Some(child) = list.first_child() {
+            list.remove(&child);
+        }
+        let snippets = self.state.borrow().config.snippets.clone();
+        list.set_visible(!snippets.is_empty());
+        for (index, snippet) in snippets.iter().enumerate() {
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            let text = gtk::Label::new(Some(&format!(
+                "“{}”  →  {}",
+                snippet.trigger,
+                snippet.text.replace('\n', " ⏎ ")
+            )));
+            text.set_wrap(true);
+            text.set_max_width_chars(60);
+            text.set_xalign(0.0);
+            text.set_hexpand(true);
+            let remove = views::stamp("Remove");
+            let this = Rc::downgrade(self);
+            remove.connect_clicked(move |_| {
+                if let Some(this) = this.upgrade() {
+                    {
+                        let mut s = this.state.borrow_mut();
+                        if index < s.config.snippets.len() {
+                            s.config.snippets.remove(index);
+                        }
+                    }
+                    this.autosave();
+                    // Rebuild after this button's handler has returned.
+                    let weak = Rc::downgrade(&this);
+                    glib::idle_add_local_once(move || {
+                        if let Some(this) = weak.upgrade() {
+                            this.refresh_snippets();
+                        }
+                    });
+                }
+            });
+            line.append(&text);
+            line.append(&remove);
+            list.append(&line);
+        }
+    }
+
+    /// The getting-started note, the talk keys and the page's prompt.
+    fn refresh_setup(&self) {
+        let s = self.state.borrow();
+        let ui = &self.ui;
+        let model_ok = if s.config.engine != "local" {
+            ui.model_step.set(true, "Using your cloud provider.", false);
+            true
+        } else {
+            match &s.engine {
+                None => {
+                    ui.model_step.set(
+                        false,
+                        "Choose the folder holding the Parakeet v3 int8 files.",
+                        true,
+                    );
+                    false
+                }
+                Some((_, engine)) => match engine.status() {
+                    None => {
+                        ui.model_step.set(false, "Warming up…", false);
+                        false
+                    }
+                    Some(Ok(())) => {
+                        ui.model_step.set(true, "On this computer, ready.", false);
+                        true
+                    }
+                    Some(Err(message)) => {
+                        ui.model_step.set(false, message, true);
+                        false
+                    }
+                },
+            }
+        };
+
+        let typing = s.typer.as_ref().map(Typer::state);
+        let typing_ok = s.config.delivery == "copy" || typing == Some(typer::State::Ready);
+        match typing {
+            _ if s.config.delivery == "copy" => {
+                ui.typing_step
+                    .set(true, "Set to copy only, in Settings.", false)
+            }
+            None => ui.typing_step.set(
+                false,
+                "Approve your desktop's question once. Keyboard only.",
+                true,
+            ),
+            Some(typer::State::Connecting) => {
+                ui.typing_step
+                    .set(false, "Waiting for your answer in the dialog…", false)
+            }
+            Some(typer::State::Ready) => {
+                ui.typing_step
+                    .set(true, "Your words land where the cursor is.", false)
+            }
+            Some(typer::State::Unavailable) => ui.typing_step.set(
+                false,
+                "That was not allowed. Until it is, text is copied instead.",
+                true,
+            ),
+        }
+
+        let pending = s.bindings.is_none() && s.portal_stop.is_some();
+        ui.shortcut_step.set(
+            s.bindings.is_some(),
+            match &s.bindings {
+                Some(_) => "Set. Hold it anywhere and talk.",
+                None if pending => "Waiting for your answer in the dialog…",
+                None => "One key combination that works in every app.",
+            },
+            s.bindings.is_none() && !pending,
+        );
+        ui.shortcut_button.set_label(if s.portal_stop.is_some() {
+            "Turn off"
+        } else {
+            "Set shortcut"
+        });
+        let tried = s.stats.dictations > 0;
+        ui.try_step.set(
+            tried,
+            "Click into any text box, hold your key, say hello, let go.",
+            false,
+        );
+        ui.note
+            .set_visible(!(model_ok && typing_ok && s.bindings.is_some() && tried));
+
+        match &s.bindings {
+            Some(b) => {
+                let names = key_names(&b.hold);
+                ui.keys
+                    .show("Hold", &names, "and talk. Tap for hands-free.");
+                ui.page.set_placeholder(&format!(
+                    "Hold {} and talk.\nIt is typed here.",
+                    names.join(" + ")
+                ));
+            }
+            None => {
+                ui.keys.show("Press Speak to try it right now.", &[], "");
+                ui.page.set_placeholder(views::EMPTY_PAGE);
+            }
+        }
+    }
+
+    fn start_shortcuts(&self) {
+        let mut s = self.state.borrow_mut();
+        s.portal_generation += 1;
+        let generation = s.portal_generation;
+        let tx = self.tx.clone();
+        s.portal_stop = Some(portal::start(
+            s.config.hold_shortcut.clone(),
+            s.config.toggle_shortcut.clone(),
+            move |notice| {
+                let _ = tx.send(Message::Shortcut(generation, notice));
+            },
+        ));
+        drop(s);
+        self.ui
+            .shortcut_status
+            .set_text("Requesting desktop shortcut permission…");
+    }
+
+    /// The shortcut session ended; a recording it controlled cannot be stopped by it.
+    fn lost_shortcuts(&self, message: &str) {
+        {
+            let mut s = self.state.borrow_mut();
+            s.shortcuts.disconnect();
+            s.bindings = None;
+        }
+        if self.phase() == Phase::Recording {
+            self.cancel(message);
+        }
+    }
+
+    fn shortcut(&self, notice: portal::Notice) {
+        match notice {
+            portal::Notice::Progress(stage) => self.ui.shortcut_status.set_text(stage.message()),
+            portal::Notice::Ready(bindings) => {
+                let changed = self
+                    .state
+                    .borrow()
+                    .bindings
+                    .as_ref()
+                    .is_some_and(|old| *old != bindings);
+                if changed {
+                    self.lost_shortcuts("Recording cancelled because shortcut bindings changed.");
+                }
+                self.ui.shortcut_status.set_text(&format!(
+                    "Hold: {} · Toggle: {}",
+                    bindings.hold, bindings.toggle
+                ));
+                let remember = {
+                    let mut s = self.state.borrow_mut();
+                    s.bindings = Some(bindings);
+                    !std::mem::replace(&mut s.config.shortcuts_enabled, true)
+                };
+                if remember {
+                    self.autosave();
+                }
+                self.refresh_setup();
+            }
+            portal::Notice::Unavailable(failure) => {
+                self.ui.shortcut_status.set_text(failure.message());
+                self.state.borrow_mut().portal_stop.take();
+                self.lost_shortcuts("Recording cancelled because the shortcut session ended.");
+                self.refresh_setup();
+            }
+            portal::Notice::Event(event) => self.shortcut_event(event),
+        }
+    }
+
+    fn shortcut_event(&self, event: Event) {
+        let (action, phase, latched) = {
+            let mut s = self.state.borrow_mut();
+            let phase = s.lifecycle.phase;
+            let mut latched = false;
+            if event == Event::HoldDown {
+                s.pressed = Instant::now();
+            } else if event == Event::HoldUp
+                && phase == Phase::Recording
+                && s.pressed.elapsed() < TAP
+                && s.shortcuts.holding()
+            {
+                s.shortcuts.latch();
+                latched = true;
+            }
+            let busy =
+                matches!(phase, Phase::Transcribing | Phase::Processing) || s.in_flight || s.saving;
+            (s.shortcuts.event(event, busy), phase, latched)
+        };
+        if latched {
+            self.status("Hands-free. Tap the shortcut again to finish.");
+            self.bar(Command::Listening { hands_free: true });
+        }
+        match (action, phase) {
+            (Some(Action::Start), Phase::Idle) => {
+                self.start_recording();
+                if event == Event::ToggleDown && self.phase() == Phase::Recording {
+                    self.bar(Command::Listening { hands_free: true });
+                }
+            }
+            (Some(Action::Stop), Phase::Recording) => self.stop_recording(),
+            _ => {}
+        }
+    }
+
+    /// Settings controls, read without the provider fields, which need the Save button.
+    fn collect(&self) -> Config {
+        let ui = &self.ui;
+        let mut config = self.state.borrow().config.clone();
+        config.delivery = views::DELIVERIES
+            [(ui.delivery.selected() as usize).min(views::DELIVERIES.len() - 1)]
+        .into();
+        config.style = views::STYLES[(ui.style.selected() as usize).min(views::STYLES.len() - 1)];
+        config.engine =
+            views::ENGINES[(ui.engine.selected() as usize).min(views::ENGINES.len() - 1)].into();
+        config.model_dir = ui.model_dir.text().trim().into();
+        config.microphone = match ui.mic.selected() {
+            0 => String::new(),
+            n => ui
+                .mic_names
+                .string(n)
+                .map(|s| s.to_string())
+                .unwrap_or_default(),
+        };
+        config.remove_fillers = ui.fillers.is_active();
+        config.spoken_commands = ui.commands.is_active();
+        config.floating_bar = ui.floating_bar.is_active();
+        config.run_in_background = ui.background.is_active();
+        config.recording_popup = ui.popup.is_active();
+        config.automatic_insertion = ui.accessibility.is_active();
+        config.ai_polish = ui.ai_polish.is_active();
+        config.exact_wording = ui.exact.is_active();
+        config.save_history = ui.history_opt.is_active();
+        config.vocabulary = vocabulary(&views::contents(&ui.words));
+        config.hold_shortcut = ui.hold.text().trim().into();
+        config.toggle_shortcut = ui.toggle.text().trim().into();
+        config
+    }
+
+    fn autosave(&self) {
+        self.pending_save.set(None);
+        if self.state.borrow().saving {
+            self.pending_save.set(Some(Instant::now()));
+            return;
+        }
+        let mut config = self.collect();
+        config.setup_complete |= config.engine == "local";
+        let saved = {
+            let s = self.state.borrow();
+            config.save(&s.config_path)
+        };
+        match saved {
+            Ok(()) => self.apply(config),
+            Err(e) => self.status(&e.to_string()),
+        }
+    }
+
+    /// Make a saved configuration take effect.
+    fn apply(&self, config: Config) {
+        {
+            let mut s = self.state.borrow_mut();
+            if config.automatic_insertion && s.insertion.is_none() {
+                s.insertion = Some(Integration::start());
+            }
+            if !config.automatic_insertion {
+                if let Some(insertion) = s.insertion.take() {
+                    insertion.stop();
+                }
+            }
+            if !config.floating_bar {
+                s.bar.send(&Command::Hide);
+            } else {
+                self.app.withdraw_notification("dictation");
+            }
+            s.config = config;
+        }
+        let keep = self.state.borrow().config.run_in_background;
+        let held = self.background.borrow().is_some();
+        if keep && !held {
+            *self.background.borrow_mut() = Some(self.app.hold());
+        }
+        if !keep {
+            self.background.borrow_mut().take();
+        }
+        // A new model or engine loads in the background, ready for next time.
+        if self.phase() == Phase::Idle {
+            self.load_engine();
+        }
+        self.refresh_setup();
+    }
+
+    fn connect(self: &Rc<Self>) {
+        let ui = &self.ui;
+        macro_rules! on {
+            ($widget:expr, $signal:ident, |$this:ident $(, $arg:tt)*| $body:expr) => {{
+                let weak = Rc::downgrade(self);
+                $widget.$signal(move |$($arg),*| {
+                    if let Some($this) = weak.upgrade() {
+                        $body;
+                    }
+                });
+            }};
+        }
+        // The carriage starts a hands-free recording the toggle shortcut can stop.
+        fn manual(this: &App) {
+            let idle = this.phase() == Phase::Idle;
+            this.toggle_recording();
+            if idle && this.phase() == Phase::Recording {
+                this.state.borrow_mut().shortcuts.begin_manual();
+            }
+        }
+        on!(ui.carriage.button, connect_clicked, |this, _| manual(&this));
+        on!(ui.cancel, connect_clicked, |this, _| this
+            .cancel("Cancelled. Nothing was kept."));
+        on!(ui.copy, connect_clicked, |this, button| {
+            button.clipboard().set_text(&this.ui.page.text());
+            button.set_label("Copied ✓");
+        });
+        on!(ui.fresh, connect_clicked, |this, _| {
+            this.clear_page();
+            this.status("Ready.");
+        });
+
+        // Esc cancels; Ctrl+1 to Ctrl+4 turn to a tab.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            let Some(this) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            if key == gtk::gdk::Key::Escape && this.phase() != Phase::Idle {
+                this.cancel("Cancelled. Nothing was kept.");
+                return glib::Propagation::Stop;
+            }
+            if modifiers.contains(gtk::gdk::ModifierType::CONTROL_MASK) {
+                let page = match key {
+                    gtk::gdk::Key::_1 => Some("home"),
+                    gtk::gdk::Key::_2 => Some("history"),
+                    gtk::gdk::Key::_3 => Some("words"),
+                    gtk::gdk::Key::_4 => Some("settings"),
+                    _ => None,
+                };
+                if let Some(page) = page {
+                    this.ui.stack.set_visible_child_name(page);
+                    return glib::Propagation::Stop;
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        ui.window.add_controller(keys);
+
+        for name in ["toggle-recording", "stop-recording", "cancel-recording"] {
+            let action = gtk::gio::SimpleAction::new(name, None);
+            on!(action, connect_activate, |this, _, _| match name {
+                "cancel-recording" => this.cancel("Recording cancelled."),
+                "stop-recording" if this.phase() != Phase::Recording => {}
+                _ => manual(&this),
+            });
+            self.app.add_action(&action);
+        }
+        let show = gtk::gio::SimpleAction::new("show-result", None);
+        on!(show, connect_activate, |this, _, _| {
+            this.ui.stack.set_visible_child_name("home");
+            this.ui.window.present();
+        });
+        self.app.add_action(&show);
+
+        macro_rules! dirty {
+            ($($widget:ident . $signal:ident),*) => {$(
+                on!(ui.$widget, $signal, |this, _| this.pending_save.set(Some(Instant::now())));
+            )*};
+        }
+        dirty!(
+            delivery.connect_selected_notify,
+            style.connect_selected_notify,
+            engine.connect_selected_notify,
+            mic.connect_selected_notify,
+            model_dir.connect_changed,
+            hold.connect_changed,
+            toggle.connect_changed,
+            fillers.connect_active_notify,
+            commands.connect_active_notify,
+            floating_bar.connect_active_notify,
+            background.connect_active_notify,
+            popup.connect_active_notify,
+            accessibility.connect_active_notify,
+            ai_polish.connect_active_notify,
+            exact.connect_active_notify,
+            history_opt.connect_toggled
+        );
+        on!(ui.words.buffer(), connect_changed, |this, _| this
+            .pending_save
+            .set(Some(Instant::now())));
+        on!(ui.autostart, connect_active_notify, |this, control| {
+            if let Err(e) = set_autostart(control.is_active()) {
+                this.status(&e.to_string());
+            }
+        });
+
+        // Opening Settings lists the microphones that are plugged in now.
+        on!(
+            ui.stack,
+            connect_visible_child_name_notify,
+            |this, stack| {
+                if stack.visible_child_name().as_deref() == Some("settings") {
+                    let tx = this.tx.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(Message::Devices(notype_linux::audio::devices()));
+                    });
+                }
+            }
+        );
+
+        on!(ui.snippet_add, connect_clicked, |this, _| {
+            let trigger = this.ui.snippet_trigger.text().trim().to_owned();
+            let text = this.ui.snippet_text.text().replace("\\n", "\n");
+            if trigger.is_empty() || text.is_empty() {
+                this.ui
+                    .snippet_trigger
+                    .set_placeholder_text(Some("needed: what you say"));
+                this.ui
+                    .snippet_text
+                    .set_placeholder_text(Some("needed: what gets typed"));
+            } else {
+                let mut candidate = this.state.borrow().config.clone();
+                candidate.snippets.push(Snippet { trigger, text });
+                match candidate.validate() {
+                    Ok(()) => {
+                        this.state.borrow_mut().config.snippets = candidate.snippets;
+                        this.autosave();
+                        this.ui.snippet_trigger.set_text("");
+                        this.ui.snippet_text.set_text("");
+                        this.refresh_snippets();
+                    }
+                    Err(e) => this.status(&e.to_string()),
+                }
+            }
+        });
+
+        on!(ui.history_search, connect_search_changed, |this, _| this
+            .refresh_history());
+        // Clearing cannot be undone, so it takes a second click.
+        on!(ui.clear_history, connect_clicked, |this, button| {
+            if button.label().as_deref() != Some("Click again to erase everything") {
+                button.set_label("Click again to erase everything");
+                let button = button.clone();
+                glib::timeout_add_local_once(Duration::from_secs(4), move || {
+                    button.set_label("Clear the archive");
+                });
+                return;
+            }
+            button.set_label("Clear the archive");
+            let empty = History::default();
+            let result = empty.save(&this.state.borrow().history_path);
+            match result {
+                Ok(()) => {
+                    {
+                        let mut s = this.state.borrow_mut();
+                        s.history = empty;
+                        s.history_broken = false;
+                    }
+                    this.ui.history_opt.set_sensitive(true);
+                    this.refresh_history();
+                }
+                Err(e) => this.status(&e.to_string()),
+            }
+        });
+        on!(ui.history_opt, connect_toggled, |this, control| {
+            this.state.borrow_mut().config.save_history = control.is_active();
+            this.refresh_history();
+        });
+
+        on!(ui.model_step.button, connect_clicked, |this, _| {
+            // FileChooserNative keeps the GTK 4.0 baseline; FileDialog needs 4.10.
+            let dialog = gtk::FileChooserNative::new(
+                Some("Choose the speech model folder"),
+                Some(&this.ui.window),
+                gtk::FileChooserAction::SelectFolder,
+                Some("Choose"),
+                Some("Cancel"),
+            );
+            let tx = this.tx.clone();
+            let keep = RefCell::new(Some(dialog.clone()));
+            dialog.connect_response(move |dialog, response| {
+                if response == gtk::ResponseType::Accept {
+                    if let Some(path) = dialog.file().and_then(|f| f.path()) {
+                        let _ = tx.send(Message::ModelFolder(path.to_string_lossy().into()));
+                    }
+                }
+                keep.borrow_mut().take();
+            });
+            dialog.show();
+        });
+        on!(ui.typing_step.button, connect_clicked, |this, _| {
+            {
+                let mut s = this.state.borrow_mut();
+                s.typer = Some(Typer::start(s.token_path.clone()));
+            }
+            this.refresh_setup();
+        });
+        on!(ui.shortcut_step.button, connect_clicked, |this, _| this
+            .switch_shortcuts());
+        on!(ui.shortcut_button, connect_clicked, |this, _| this
+            .switch_shortcuts());
+
+        on!(ui.save, connect_clicked, |this, _| this.save_providers());
+        on!(ui.delete_keys, connect_clicked, |this, _| this
+            .delete_keys());
+
+        let quit = gtk::gio::SimpleAction::new("quit", None);
+        on!(quit, connect_activate, |this, _, _| {
+            this.shutdown();
+            for window in this.app.windows() {
+                window.destroy();
+            }
+            this.app.quit();
+        });
+        self.app.add_action(&quit);
+        on!(self.app, connect_shutdown, |this, _| this.shutdown());
+
+        let weak = Rc::downgrade(self);
+        ui.window.connect_close_request(move |window| {
+            let Some(this) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            if this.pending_save.get().is_some() {
+                this.autosave();
+            }
+            if this.state.borrow().config.run_in_background {
+                window.set_visible(false);
+                let n = gtk::gio::Notification::new("Notype is still running");
+                n.set_body(Some(
+                    "Your talk key still works. Open Notype from the launcher.",
+                ));
+                n.set_default_action("app.show-result");
+                n.add_button("Quit Notype", "app.quit");
+                this.app.send_notification(Some("background"), &n);
+            } else {
+                this.app.activate_action("quit", None);
+            }
+            glib::Propagation::Stop
+        });
+    }
+
+    /// Turn the global shortcuts on, or off if they are on.
+    fn switch_shortcuts(&self) {
+        let stop = self.state.borrow_mut().portal_stop.take();
+        match stop {
+            Some(stop) => {
+                let _ = stop.send(());
+                {
+                    let mut s = self.state.borrow_mut();
+                    s.portal_generation += 1;
+                    s.config.shortcuts_enabled = false;
+                }
+                self.lost_shortcuts("Recording cancelled: the shortcut was turned off.");
+                self.ui
+                    .shortcut_status
+                    .set_text("Global shortcuts are off.");
+                self.autosave();
+            }
+            None => self.start_shortcuts(),
+        }
+        self.refresh_setup();
+    }
+
+    fn save_providers(&self) {
+        let ui = &self.ui;
+        {
+            let s = self.state.borrow();
+            if s.lifecycle.phase != Phase::Idle || s.in_flight || s.saving {
+                drop(s);
+                return self.status("Wait for dictation to finish before saving settings.");
+            }
+        }
+        let mut config = self.collect();
+        config.transcription_url = ui
+            .transcription_url
+            .text()
+            .trim()
+            .trim_end_matches('/')
+            .into();
+        config.cleanup_url = ui.cleanup_url.text().trim().trim_end_matches('/').into();
+        config.transcription_model = ui.transcription_model.text().trim().into();
+        config.cleanup_model = ui.cleanup_model.text().trim().into();
+        config.language = ui.language.text().trim().into();
+        config.output_language = ui.output_language.text().trim().into();
+        config.timeout_seconds = ui.timeout.text().parse().unwrap_or(0);
+        config.custom_prompt = views::contents(&ui.prompt);
+        config.setup_complete = true;
+        if let Err(e) = config.validate() {
+            return self.status(&e.to_string());
+        }
+        let a = zeroize::Zeroizing::new(ui.transcription_key.text().to_string());
+        let b = zeroize::Zeroizing::new(ui.cleanup_key.text().to_string());
+        ui.transcription_key.set_text("");
+        ui.cleanup_key.set_text("");
+        self.pending_save.set(None);
+        let path = {
+            let mut s = self.state.borrow_mut();
+            s.saving = true;
+            s.config_path.clone()
+        };
+        ui.save.set_sensitive(false);
+        self.status("Saving… Unlock your desktop keyring if prompted.");
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let result = (|| {
+                credentials::save(&security::DesktopStore, &config, &a, &b)?;
+                config.save(&path)?;
+                Ok(Box::new(config))
+            })();
+            let _ = tx.send(Message::Saved(result));
+        });
+    }
+
+    fn delete_keys(&self) {
+        let config = {
+            let mut s = self.state.borrow_mut();
+            if s.saving || s.in_flight || s.lifecycle.phase != Phase::Idle {
+                drop(s);
+                return self.status("Wait for dictation to finish before deleting keys.");
+            }
+            s.saving = true;
+            s.config.clone()
+        };
+        self.status("Deleting provider keys… Unlock your desktop keyring if prompted.");
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Message::KeysDeleted(credentials::delete(
+                &security::DesktopStore,
+                &config,
+            )));
+        });
+    }
+
+    fn shutdown(&self) {
+        if self.pending_save.get().is_some() {
+            self.autosave();
+        }
+        {
+            let mut s = self.state.borrow_mut();
+            s.recorder = None;
+            s.live = None;
+            s.ticket = None;
+            s.typer = None;
+            s.lifecycle.cancel();
+            if let Some(cancelled) = &s.cancelled {
+                cancelled.store(true, Ordering::Release);
+            }
+            if let Some(insertion) = s.insertion.take() {
+                insertion.stop();
+            }
+            if let Some(stop) = s.portal_stop.take() {
+                let _ = stop.send(());
+            }
+            s.bar.send(&Command::Hide);
+        }
+        if let Some(stop) = self.tray_stop.borrow_mut().take() {
+            let _ = stop.send(());
+        }
+        self.background.borrow_mut().take();
+        self.app.withdraw_notification("dictation");
+        self.app.withdraw_notification("background");
+    }
+}
+
+/// Hand the finished text to its destination. Runs on the worker thread.
+#[allow(clippy::too_many_arguments)]
+fn deliver(
+    outcome: &Outcome,
+    press_enter: bool,
+    editing: bool,
+    in_app: bool,
+    config: &Config,
+    send: Option<impl FnOnce(String, bool, Method) -> bool>,
+    ticket: Option<Ticket>,
+    cancelled: &Arc<AtomicBool>,
+) -> Delivered {
+    if outcome.text.is_empty() && !press_enter {
+        return Delivered::Nothing;
+    }
+    // Failed cleanup and voice edits are reviewed before they go anywhere.
+    if in_app || editing || outcome.warning.is_some() {
+        return Delivered::Kept;
+    }
+    if let Some(send) = send {
+        let mut text = outcome.text.clone();
+        // The next dictation should not run into this one.
+        if !press_enter && !text.ends_with(char::is_whitespace) {
+            text.push(' ');
+        }
+        let method = if config.delivery == "type" {
+            Method::Type
+        } else {
+            Method::Paste
+        };
+        return if send(text, press_enter, method) {
+            Delivered::Typed
+        } else {
+            Delivered::Unconfirmed
+        };
+    }
+    if config.delivery != "copy" {
+        if let Some(ticket) = ticket {
+            match ticket.deliver(outcome.text.clone(), cancelled.clone()) {
+                Delivery::Inserted => return Delivered::Inserted,
+                Delivery::Unconfirmed => return Delivered::Unconfirmed,
+                _ => {}
+            }
+        }
+    }
+    if typer::set_clipboard(&outcome.text) {
+        Delivered::Copied
+    } else {
+        Delivered::Kept
+    }
+}
