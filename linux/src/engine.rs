@@ -6,12 +6,13 @@ use crate::{
     Error, Result,
 };
 use ort::{
+    environment::Environment,
     session::{builder::GraphOptimizationLevel, Session},
     value::Tensor,
 };
 use std::{
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex},
+    sync::{mpsc, Arc, Mutex, OnceLock},
 };
 
 pub const MODEL_NAME: &str = "parakeet-tdt-0.6b-v3-int8";
@@ -89,6 +90,23 @@ impl Drop for Silence {
     }
 }
 
+/// The runtime allows one environment per process, and the model may be loaded
+/// again after it was released or when another folder is chosen.
+fn environment() -> Result<&'static Environment> {
+    static ENVIRONMENT: OnceLock<Environment> = OnceLock::new();
+    static SETUP: Mutex<()> = Mutex::new(());
+    let _setting_up = SETUP.lock().map_err(load_error)?;
+    if let Some(environment) = ENVIRONMENT.get() {
+        return Ok(environment);
+    }
+    let environment = ort::init_from(runtime_library()?)
+        .map_err(load_error)?
+        .with_telemetry(false)
+        .build()
+        .map_err(load_error)?;
+    Ok(ENVIRONMENT.get_or_init(|| environment))
+}
+
 pub struct Engine {
     encoder: Session,
     decoder: Session,
@@ -106,15 +124,11 @@ impl Engine {
         // Some distribution builds print hundreds of harmless "schema already
         // registered" lines while loading.
         let _quiet = Silence::stderr();
-        let environment = ort::init_from(runtime_library()?)
-            .map_err(load_error)?
-            .with_telemetry(false)
-            .build()
-            .map_err(load_error)?;
+        let environment = environment()?;
         // More threads than this makes this model slower on laptop CPUs.
         let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 3).clamp(2, 8));
         let session = |file: &str, threads: usize| -> Result<Session> {
-            Session::builder(&environment)
+            Session::builder(environment)
                 .map_err(load_error)?
                 .with_optimization_level(GraphOptimizationLevel::Level3)
                 .map_err(load_error)?
