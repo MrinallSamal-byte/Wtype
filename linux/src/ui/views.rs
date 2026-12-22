@@ -230,6 +230,8 @@ pub struct Ui {
     pub fix_heard: gtk::Entry,
     pub fix_written: gtk::Entry,
     pub fix_save: gtk::Button,
+    pub save_text: gtk::Button,
+    pub open_file: gtk::Button,
     pub heard: gtk::Expander,
     pub heard_text: gtk::Label,
     pub note: gtk::Box,
@@ -435,14 +437,14 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     cancel.set_visible(false);
     let fix = stamp("Fix a word");
     fix.set_visible(false);
-    fix.set_tooltip_text(Some(
-        "Highlight a wrong word, then teach Notype how to write it",
-    ));
     let copy = stamp("Copy");
     copy.set_visible(false);
     let fresh = stamp("New page");
     fresh.set_visible(false);
+    let save_text = stamp("Save as text");
+    save_text.set_visible(false);
     foot.append(&cancel);
+    foot.append(&save_text);
     foot.append(&fix);
     foot.append(&copy);
     foot.append(&fresh);
@@ -477,6 +479,13 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
 
     let keys = Keycaps::new();
     home.append(&keys.row);
+    let open_file = stamp("Transcribe a recording…");
+    open_file.add_css_class("desk");
+    open_file.set_halign(gtk::Align::Center);
+    open_file.set_tooltip_text(Some(
+        "Or drop an audio or video file anywhere on this window",
+    ));
+    home.append(&open_file);
     let ledger = styled("", &["ledger"]);
     ledger.set_xalign(0.5);
     ledger.set_justify(gtk::Justification::Center);
@@ -738,6 +747,8 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         fix_heard,
         fix_written,
         fix_save,
+        save_text,
+        open_file,
         heard,
         heard_text,
         note,

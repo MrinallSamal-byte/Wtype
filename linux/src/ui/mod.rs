@@ -13,7 +13,7 @@ use notype_linux::{
     credentials, engine,
     history::History,
     insertion::{Delivery, Integration, Ticket},
-    live,
+    live, media,
     pipeline::{self, Outcome},
     polish::{self, Snippet},
     portal,
@@ -111,6 +111,11 @@ enum Message {
     Tray(tray::Action),
     TrayAvailable(bool),
     ModelFolder(String),
+    OpenFile(PathBuf),
+    /// Words so far from a file, and the share of it done.
+    Reading(u64, String, f32),
+    /// The text of a file, and whether the file was too long to finish.
+    Read(u64, Result<(String, bool)>),
 }
 
 struct App {
@@ -769,6 +774,14 @@ impl App {
                 "No top-bar indicator on this desktop. Reopen Notype from the app launcher."
             }),
             Message::ModelFolder(path) => self.ui.model_dir.set_text(&path),
+            Message::OpenFile(path) => self.transcribe_file(path),
+            Message::Reading(id, text, done) => {
+                if self.state.borrow().lifecycle.accepts(id) {
+                    self.ui.page.write(&text, true);
+                    self.status(&format!("Transcribing… {:.0}%", done * 100.0));
+                }
+            }
+            Message::Read(id, result) => self.finish_file(id, result),
             Message::Devices(result) => match result {
                 Ok(names) => {
                     let current = self.state.borrow().config.microphone.clone();
@@ -837,6 +850,159 @@ impl App {
                 if generation != self.state.borrow().portal_generation => {}
             Message::Shortcut(_, notice) => self.shortcut(notice),
         }
+    }
+
+    /// Type out an audio or video file. Nothing is sent to another window.
+    fn transcribe_file(&self, path: PathBuf) {
+        let busy = {
+            let s = self.state.borrow();
+            s.in_flight || s.saving || s.lifecycle.phase != Phase::Idle
+        };
+        if busy {
+            return self.status("Finish what is in progress first.");
+        }
+        if self.state.borrow().config.engine != "local" {
+            return self.status(
+                "Files are transcribed on this computer. Choose that under Settings, Advanced.",
+            );
+        }
+        self.load_engine();
+        let engine = self.state.borrow().engine.as_ref().map(|(_, e)| e.clone());
+        let Some(engine) = engine else {
+            return self.status("Speech model not found. Choose its folder on the home page.");
+        };
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let (generation, config) = {
+            let mut s = self.state.borrow_mut();
+            let Some(id) = s.lifecycle.start() else {
+                return;
+            };
+            s.lifecycle.stop();
+            s.in_flight = true;
+            s.cancelled = Some(cancelled.clone());
+            (id, s.config.clone())
+        };
+        self.ui.stack.set_visible_child_name("home");
+        self.clear_page();
+        self.ui.page.write("", true);
+        self.ui.cancel.set_visible(true);
+        self.ui.carriage.button.set_sensitive(false);
+        self.ui.carriage.set(Mood::Thinking);
+        self.status("Reading the file…");
+
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let result = (|| {
+                let media = media::decode(&path)?;
+                let text = live::transcribe_long(&engine, &media.audio, |text, done| {
+                    let _ = tx.send(Message::Reading(generation, text.into(), done));
+                    !cancelled.load(Ordering::Acquire)
+                })?;
+                // Words in a recording are not commands to Notype.
+                let polished = polish::polish(
+                    &text,
+                    &polish::Options {
+                        remove_fillers: config.remove_fillers,
+                        spoken_commands: false,
+                        style: polish::Style::Standard,
+                        dictionary: &config.vocabulary,
+                        snippets: &[],
+                    },
+                );
+                Ok((polished.text, media.truncated))
+            })();
+            let _ = tx.send(Message::Read(generation, result));
+        });
+    }
+
+    fn finish_file(&self, id: u64, result: Result<(String, bool)>) {
+        let current = {
+            let mut s = self.state.borrow_mut();
+            s.in_flight = false;
+            s.cancelled = None;
+            s.lifecycle.finish(id)
+        };
+        self.ui.carriage.button.set_sensitive(true);
+        self.idle_controls();
+        if !current {
+            return self.status("Cancelled.");
+        }
+        match result {
+            Ok((text, truncated)) if !text.is_empty() => {
+                self.ui.carriage.set(Mood::Done);
+                self.show_result(&Outcome {
+                    raw: String::new(),
+                    text,
+                    warning: None,
+                });
+                self.ui.save_text.set_visible(true);
+                self.status(if truncated {
+                    "Only the first hour was transcribed. Copy it or save it."
+                } else {
+                    "Done. Copy it or save it."
+                });
+            }
+            other => {
+                self.ui.carriage.set(Mood::Idle);
+                self.ui.page.clear();
+                match other {
+                    Err(e) => self.status(&e.to_string()),
+                    Ok(_) => self.status("No words were found in that file."),
+                }
+            }
+        }
+    }
+
+    fn choose_file(&self) {
+        let dialog = gtk::FileChooserNative::new(
+            Some("Choose a recording"),
+            Some(&self.ui.window),
+            gtk::FileChooserAction::Open,
+            Some("Transcribe"),
+            Some("Cancel"),
+        );
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("Audio and video"));
+        filter.add_mime_type("audio/*");
+        filter.add_mime_type("video/*");
+        dialog.add_filter(&filter);
+        let tx = self.tx.clone();
+        let keep = RefCell::new(Some(dialog.clone()));
+        dialog.connect_response(move |dialog, response| {
+            if response == gtk::ResponseType::Accept {
+                if let Some(path) = dialog.file().and_then(|f| f.path()) {
+                    let _ = tx.send(Message::OpenFile(path));
+                }
+            }
+            keep.borrow_mut().take();
+        });
+        dialog.show();
+    }
+
+    fn save_text(&self) {
+        let dialog = gtk::FileChooserNative::new(
+            Some("Save the text"),
+            Some(&self.ui.window),
+            gtk::FileChooserAction::Save,
+            Some("Save"),
+            Some("Cancel"),
+        );
+        dialog.set_current_name("transcript.txt");
+        let text = self.ui.page.text();
+        let status = self.ui.status.clone();
+        let keep = RefCell::new(Some(dialog.clone()));
+        dialog.connect_response(move |dialog, response| {
+            if response == gtk::ResponseType::Accept {
+                if let Some(path) = dialog.file().and_then(|f| f.path()) {
+                    status.set_text(match std::fs::write(path, format!("{text}\n")) {
+                        Ok(()) => "Saved.",
+                        Err(_) => "Could not save there. Choose another folder.",
+                    });
+                }
+            }
+            keep.borrow_mut().take();
+        });
+        dialog.show();
     }
 
     fn finish(self: &Rc<Self>, id: u64, result: Result<Box<Finished>>) {
@@ -949,6 +1115,7 @@ impl App {
         ui.fresh.set_visible(!outcome.text.is_empty());
         ui.fix.set_visible(!outcome.text.is_empty());
         ui.fix_panel.set_reveal_child(false);
+        ui.save_text.set_visible(false);
     }
 
     /// Open the correction line, filled with whatever is highlighted.
@@ -1020,6 +1187,7 @@ impl App {
         self.ui.fresh.set_visible(false);
         self.ui.fix.set_visible(false);
         self.ui.fix_panel.set_reveal_child(false);
+        self.ui.save_text.set_visible(false);
     }
 
     /// Update totals and, if enabled, history.
@@ -1534,6 +1702,23 @@ impl App {
             button.set_label("Copied ✓");
         });
         on!(ui.fix, connect_clicked, |this, _| this.offer_correction());
+        on!(ui.open_file, connect_clicked, |this, _| this.choose_file());
+        on!(ui.save_text, connect_clicked, |this, _| this.save_text());
+        let drop = gtk::DropTarget::new(gtk::gio::File::static_type(), gtk::gdk::DragAction::COPY);
+        // Before any text box can take the file's name as typed text.
+        drop.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(self);
+        drop.connect_drop(move |_, value, _, _| {
+            let path = value.get::<gtk::gio::File>().ok().and_then(|f| f.path());
+            match (path, weak.upgrade()) {
+                (Some(path), Some(this)) => {
+                    this.transcribe_file(path);
+                    true
+                }
+                _ => false,
+            }
+        });
+        ui.window.add_controller(drop);
         on!(ui.fix_save, connect_clicked, |this, _| this
             .learn_correction());
         on!(ui.fix_heard, connect_activate, |this, _| this

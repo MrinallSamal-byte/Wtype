@@ -67,6 +67,33 @@ fn join<'a>(parts: impl Iterator<Item = &'a str>) -> String {
         .join(" ")
 }
 
+/// Recognise a long recording phrase by phrase. `progress` receives the words
+/// so far and the share done, and returns false to stop.
+pub fn transcribe_long(
+    engine: &engine::Handle,
+    audio: &[f32],
+    mut progress: impl FnMut(&str, f32) -> bool,
+) -> Result<String> {
+    let mut segmenter = Segmenter::default();
+    let mut parts: Vec<String> = Vec::new();
+    for range in segmenter.scan(audio) {
+        let done = range.end as f32 / audio.len() as f32;
+        parts.push(engine.transcribe(finished(audio, range))?);
+        if !progress(&join(parts.iter().map(String::as_str)), done) {
+            return Err(Error::Cancelled);
+        }
+    }
+    let start = segmenter.start().min(audio.len());
+    let speech_end = segmenter.speech_end.clamp(start, audio.len());
+    if segmenter.has_speech() {
+        parts.push(engine.transcribe(phrase(audio, start, speech_end))?);
+    } else if parts.is_empty() && audio.len() <= RATE * 30 {
+        // A short, very quiet file: let the model judge it.
+        parts.push(engine.transcribe(audio.to_vec())?);
+    }
+    Ok(join(parts.iter().map(String::as_str)))
+}
+
 pub struct Session {
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<Progress>>,

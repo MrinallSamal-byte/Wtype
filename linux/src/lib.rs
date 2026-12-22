@@ -8,6 +8,7 @@ pub mod engine;
 pub mod history;
 #[cfg(feature = "desktop")]
 pub mod live;
+pub mod media;
 pub mod pipeline;
 pub mod polish;
 #[cfg(feature = "desktop")]

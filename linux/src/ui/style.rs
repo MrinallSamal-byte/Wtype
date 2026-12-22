@@ -61,6 +61,9 @@ window.notype button.tab { background: transparent; border: none; box-shadow: no
 window.notype button.tab:hover { color: @text; }
 window.notype button.tab:checked { color: @text; border-bottom-color: #b9483f; }
 window.notype headerbar button.stamp { color: @text; border-color: alpha(@text, 0.45); }
+/* Buttons that sit on the desk rather than on paper. */
+window.notype button.stamp.desk { color: @text; border-color: alpha(@text, 0.45); }
+window.notype button.stamp.desk:hover { background: alpha(@text, 0.1); }
 
 /* Anything on paper is written in ink. */
 .sheet, .sheet label { color: #2a2825; }
