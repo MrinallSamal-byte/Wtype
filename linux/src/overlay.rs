@@ -18,12 +18,26 @@ use std::{
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "lowercase")]
 pub enum Command {
-    Listening { hands_free: bool },
-    Level { value: f32 },
-    Partial { text: String },
+    Listening {
+        hands_free: bool,
+    },
+    Level {
+        value: f32,
+    },
+    Partial {
+        text: String,
+    },
     Thinking,
-    Done { message: String },
-    Error { message: String },
+    /// A warning while listening; empty text takes it away.
+    Notice {
+        text: String,
+    },
+    Done {
+        message: String,
+    },
+    Error {
+        message: String,
+    },
     Hide,
 }
 
@@ -157,6 +171,8 @@ struct Scene {
     text: String,
     /// Characters of `text` typed so far.
     typed: f64,
+    /// `text` is a warning rather than the speaker's words.
+    warning: bool,
 }
 impl Default for Scene {
     fn default() -> Self {
@@ -178,6 +194,7 @@ impl Default for Scene {
             last_sample: 0.0,
             text: String::new(),
             typed: 0.0,
+            warning: false,
         }
     }
 }
@@ -197,6 +214,7 @@ impl Scene {
                 if !matches!(self.mode, Mode::Listening { .. }) {
                     self.text.clear();
                     self.typed = 0.0;
+                    self.warning = false;
                     self.history.iter_mut().for_each(|v| *v = 0.0);
                     self.started = self.now;
                 }
@@ -209,6 +227,14 @@ impl Scene {
             Command::Partial { text } => {
                 if matches!(self.mode, Mode::Listening { .. } | Mode::Thinking) {
                     self.typed = self.typed.min(text.chars().count() as f64);
+                    self.text = text;
+                    self.warning = false;
+                }
+            }
+            Command::Notice { text } => {
+                if matches!(self.mode, Mode::Listening { .. }) {
+                    self.typed = 0.0;
+                    self.warning = !text.is_empty();
                     self.text = text;
                 }
             }
@@ -532,7 +558,7 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
         cr.rectangle(bx + 30.0, by, 1.0, bh);
         cr.rectangle(bx + 33.0, by, 0.7, bh);
         let _ = cr.fill();
-        color(cr, INK, 0.92);
+        color(cr, if scene.warning { RED } else { INK }, 0.92);
         cr.move_to(bx + 44.0, by + 11.0);
         pangocairo::functions::show_layout(cr, &text);
         let _ = cr.pop_group_to_source();
@@ -545,16 +571,17 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
 
 /// Render each state to one image, to review the design without a display.
 pub fn snapshot(path: &str) -> bool {
-    let states: [(&str, bool); 6] = [
+    let states: [(&str, bool); 7] = [
         ("listening", false),
         ("hands-free", true),
         ("thinking", false),
         ("done", false),
         ("error", false),
         ("fading", false),
+        ("silent", false),
     ];
     let Ok(surface) =
-        cairo::ImageSurface::create(cairo::Format::ARgb32, WIDTH as i32 * 2, HEIGHT as i32 * 3)
+        cairo::ImageSurface::create(cairo::Format::ARgb32, WIDTH as i32 * 2, HEIGHT as i32 * 4)
     else {
         return false;
     };
@@ -587,6 +614,12 @@ pub fn snapshot(path: &str) -> bool {
                 run(&mut scene, 0.6, true);
             }
             "hands-free" => {}
+            "silent" => {
+                scene.apply(Command::Notice {
+                    text: "I can't hear you. Is the microphone muted?".into(),
+                });
+                run(&mut scene, 0.8, false);
+            }
             "thinking" => {
                 scene.apply(Command::Thinking);
                 run(&mut scene, 0.5, false);

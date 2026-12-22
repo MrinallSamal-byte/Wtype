@@ -440,3 +440,21 @@ fn shortcut_descriptions_become_key_names() {
     );
     assert!(key_names("  ").is_empty());
 }
+
+#[test]
+fn a_silent_microphone_is_reported_once_and_withdrawn_when_sound_arrives() {
+    use notype_linux::recording::Hearing;
+    use std::time::Duration;
+    let at = Duration::from_secs;
+    let mut muted = Hearing::default();
+    assert_eq!(muted.update(at(1), 0.0), None);
+    assert_eq!(muted.update(at(3), 0.0), Some(true));
+    assert_eq!(muted.update(at(4), 0.0), None);
+    assert_eq!(muted.update(at(5), 0.05), Some(false));
+    assert_eq!(muted.update(at(9), 0.0), None);
+
+    // Someone who speaks and then pauses to think is never warned.
+    let mut fine = Hearing::default();
+    assert_eq!(fine.update(at(1), 0.05), None);
+    assert_eq!(fine.update(at(30), 0.0), None);
+}

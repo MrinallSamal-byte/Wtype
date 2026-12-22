@@ -18,7 +18,7 @@ use notype_linux::{
     polish::{self, Snippet},
     portal,
     provider::HttpProvider,
-    recording::{Lifecycle, Phase, Watchdog},
+    recording::{Hearing, Lifecycle, Phase, Watchdog},
     security,
     shortcuts::{key_names, Action, Event, Session},
     stats::Stats,
@@ -70,6 +70,7 @@ struct State {
     pressed: Instant,
     watchdog: Watchdog,
     capture_ready: bool,
+    hearing: Hearing,
     selected: Option<String>,
     context: String,
     insertion: Option<Integration>,
@@ -263,6 +264,7 @@ pub fn build(app: &gtk::Application, background: bool) {
             pressed: Instant::now(),
             watchdog: Watchdog::default(),
             capture_ready: false,
+            hearing: Hearing::default(),
             selected: None,
             context: String::new(),
             ticket: None,
@@ -467,6 +469,7 @@ impl App {
             s.started = Instant::now();
             s.watchdog = Watchdog::default();
             s.capture_ready = false;
+            s.hearing = Hearing::default();
             s.selected = (!selection.trim().is_empty()).then_some(selection);
             s.context = context;
             s.ticket = if s.selected.is_none() && s.config.automatic_insertion {
@@ -657,7 +660,7 @@ impl App {
     }
 
     fn tick(&self) {
-        let (level, became_ready, fault, full) = {
+        let (level, silent, became_ready, fault, full) = {
             let mut s = self.state.borrow_mut();
             if s.lifecycle.phase != Phase::Recording {
                 return;
@@ -681,11 +684,28 @@ impl App {
             };
             let full = s.recorder.as_ref().is_some_and(Capture::full)
                 || elapsed >= Duration::from_secs(limit);
-            (level, became_ready, fault, full)
+            let silent = level
+                .filter(|_| s.capture_ready)
+                .and_then(|level| s.hearing.update(elapsed, level));
+            (level, silent, became_ready, fault, full)
         };
         if let Some(level) = level {
             self.ui.carriage.level(level);
             self.bar(Command::Level { value: level });
+        }
+        if let Some(silent) = silent {
+            let (status, notice) = if silent {
+                (
+                    "I can't hear anything. Check the microphone isn't muted, or pick another in Settings.",
+                    "I can't hear you. Is the microphone muted?",
+                )
+            } else {
+                ("Listening. Speak normally.", "")
+            };
+            self.status(status);
+            self.bar(Command::Notice {
+                text: notice.into(),
+            });
         }
         if became_ready && self.ui.page.text().is_empty() {
             self.status("Listening. Speak normally.");

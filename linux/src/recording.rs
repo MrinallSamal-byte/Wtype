@@ -78,6 +78,36 @@ pub fn wav(samples: &[i16], rate: u32) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Notices a microphone that is open but hearing nothing, so the speaker finds
+/// out now and not after talking for a minute.
+#[derive(Default)]
+pub struct Hearing {
+    heard: bool,
+    warned: bool,
+}
+impl Hearing {
+    /// Below this nothing that could be speech has arrived. A muted microphone
+    /// reads exactly zero.
+    const FLOOR: f32 = 0.004;
+    const PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
+    /// `Some(true)` when it is time to warn, `Some(false)` when sound arrives
+    /// after a warning, otherwise `None`.
+    pub fn update(&mut self, elapsed: std::time::Duration, level: f32) -> Option<bool> {
+        if self.heard {
+            return None;
+        }
+        if level >= Self::FLOOR {
+            self.heard = true;
+            return self.warned.then_some(false);
+        }
+        if !self.warned && elapsed >= Self::PATIENCE {
+            self.warned = true;
+            return Some(true);
+        }
+        None
+    }
+}
+
 /// A backend that stops delivering frames must not leave recording active forever.
 #[derive(Default)]
 pub struct Watchdog {
