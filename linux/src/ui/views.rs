@@ -621,7 +621,7 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     setting(
         &settings,
         "Talk key",
-        "Hold to talk, or tap once for hands-free.",
+        "Hold to talk, or tap once for hands-free, which ends after 30 seconds of quiet.",
         &shortcut_button,
     );
     let shortcut_status = styled("Global shortcuts are off.", &["small", "soft"]);

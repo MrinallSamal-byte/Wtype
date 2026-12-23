@@ -1,16 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Wtype: a voice waveform that spells W, then the typing cursor. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect x="4" y="4" width="120" height="120" rx="26" fill="#3b2618"/>
-  <g transform="rotate(-4 64 64)">
-    <rect x="23" y="27" width="82" height="76" rx="6" fill="#140c07" opacity="0.35"/>
-    <rect x="23" y="22" width="82" height="76" rx="6" fill="#f1ece0"/>
-    <path d="M40 22v76" stroke="#b03c34" stroke-width="2.5"/>
-    <path d="M45 22v76" stroke="#b03c34" stroke-width="1.2"/>
-    <g stroke="#2a2825" stroke-width="6" stroke-linecap="round">
-      <path d="M53 41h40"/>
-      <path d="M53 58h28"/>
-      <path d="M53 75h13"/>
-    </g>
-    <rect x="73" y="68" width="8" height="14" rx="1" fill="#034f46"/>
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6b4429"/>
+      <stop offset="1" stop-color="#2c1b10"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf8f0"/>
+      <stop offset="1" stop-color="#e6dfce"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#wood)"/>
+  <rect x="14" y="17" width="100" height="100" rx="21" fill="#140c07" opacity="0.3"/>
+  <rect x="14" y="14" width="100" height="100" rx="21" fill="url(#paper)"/>
+  <!-- Nine strokes of a voice, their middles tracing a W. -->
+  <g stroke="#2a2825" stroke-width="6.5" stroke-linecap="round">
+    <path d="M26 34v17"/>
+    <path d="M34.5 44v26"/>
+    <path d="M43 62v27"/>
+    <path d="M51.5 53v22"/>
+    <path d="M60 39v24"/>
+    <path d="M68.5 53v22"/>
+    <path d="M77 62v27"/>
+    <path d="M85.5 44v26"/>
+    <path d="M94 34v17"/>
   </g>
+  <!-- The cursor, waiting for the next word. -->
+  <rect x="88" y="91" width="15" height="7" rx="2" fill="#034f46"/>
+  <circle cx="29" cy="94.5" r="5" fill="#f0ae39"/>
 </svg>

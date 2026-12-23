@@ -38,8 +38,8 @@ fn shortcuts(require_key_events: bool) -> Result<(), &'static str> {
     let (stop, cancelled) = tokio::sync::oneshot::channel();
     let worker = std::thread::spawn(move || {
         runtime.block_on(portal::run(
-            "CTRL+ALT+space",
-            "CTRL+ALT+SHIFT+space",
+            "CTRL+space",
+            "LOGO+z",
             cancelled,
             move |notice| {
                 let _ = send.send(notice);

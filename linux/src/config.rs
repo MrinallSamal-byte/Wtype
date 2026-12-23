@@ -67,8 +67,8 @@ impl Default for Config {
             vocabulary: vec![],
             timeout_seconds: 20,
             save_history: false,
-            hold_shortcut: "CTRL+ALT+space".into(),
-            toggle_shortcut: "CTRL+ALT+SHIFT+space".into(),
+            hold_shortcut: HOLD_SHORTCUT.into(),
+            toggle_shortcut: TOGGLE_SHORTCUT.into(),
             setup_complete: false,
             run_in_background: true,
             recording_popup: true,
@@ -87,7 +87,20 @@ impl Default for Config {
         }
     }
 }
+/// Two keys each, and neither is taken by a stock GNOME desktop.
+const HOLD_SHORTCUT: &str = "CTRL+space";
+const TOGGLE_SHORTCUT: &str = "LOGO+z";
+
 impl Config {
+    /// Settings saved with the old three- and four-key defaults move to the
+    /// short ones. Keys the person chose themselves are left alone.
+    fn adopt_short_shortcuts(&mut self) {
+        if self.hold_shortcut == "CTRL+ALT+space" && self.toggle_shortcut == "CTRL+ALT+SHIFT+space"
+        {
+            self.hold_shortcut = HOLD_SHORTCUT.into();
+            self.toggle_shortcut = TOGGLE_SHORTCUT.into();
+        }
+    }
     pub fn validate(&self) -> Result<()> {
         if self.schema != 1 {
             return Err(Error::Invalid("Unsupported settings version."));
@@ -163,11 +176,12 @@ impl Config {
         match fs::File::open(path) {
             Ok(file) => {
                 let bytes = read_bounded(file, MAX_CONFIG_BYTES)?;
-                let value: Self = serde_json::from_slice(&bytes).map_err(|_| {
+                let mut value: Self = serde_json::from_slice(&bytes).map_err(|_| {
                     Error::Invalid(
                         "Settings are invalid. Preserve the file and repair it before starting.",
                     )
                 })?;
+                value.adopt_short_shortcuts();
                 value.validate()?;
                 Ok(value)
             }
