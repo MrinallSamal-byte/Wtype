@@ -910,6 +910,8 @@ impl App {
         } else if left_running == Some(false) {
             // Nothing to type, and a model may invent words for silence.
             self.cancel("Stopped: nothing was heard.");
+            // Cancelling offers an undo; say why it happened as well.
+            self.status("Stopped after 30 seconds: nothing was heard.");
             self.bar(Command::Error {
                 message: "Stopped: nothing was heard".into(),
             });

@@ -134,9 +134,14 @@ main() {
 
     model=
     if ! have_model "$data/models/$model_name"; then
-        model="$HOME/parakeet"
         say "Downloading the speech model (about 670 MB, once)"
-        download_model "$model"
+        if [ -d "$data/models/$model_name" ] && [ ! -L "$data/models/$model_name" ]; then
+            # A real folder with files missing: fill it where it is.
+            download_model "$data/models/$model_name"
+        else
+            model="$HOME/parakeet"
+            download_model "$model"
+        fi
     fi
 
     say "Building and installing"
