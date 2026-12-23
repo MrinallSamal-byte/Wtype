@@ -1,63 +1,64 @@
-<p align="center">
-  <img src="linux/resources/app.wtype.linux.svg" width="128" alt="Wtype logo: a voice waveform in the shape of a W">
-</p>
+<div align="center">
+
+<img src="linux/resources/app.wtype.linux.svg" width="128" alt="Wtype logo: a voice waveform in the shape of a W">
 
 # Wtype
 
-**Offline voice typing for Linux.** Hold a key, talk, let go, and your words are
-typed where the cursor is. Speech is recognised on your own computer: no account,
-no word limit, no telemetry.
+**Offline voice typing for Linux.**<br>
+Hold a key, talk, let go, and your words are typed where the cursor is.
 
-by **Mrinall Samal**
+[![License: MIT](https://img.shields.io/badge/license-MIT-034f46)](LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/platform-Linux-2a2825)](#install)
+[![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-8d4038)](https://rustup.rs)
+[![Speech: on device](https://img.shields.io/badge/speech-on%20device-6b4429)](#privacy)
+[![Status: early](https://img.shields.io/badge/status-early-f0ae39)](#project-status)
 
-[Install](#install) · [Keys](#keys) · [Privacy](#privacy)
+[Install](#install) · [Quick start](#quick-start) · [Usage](#usage) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing)
 
-![The floating slip while listening, and stamped once the text is typed](docs/images/wtype-slip.png)
+<img src="docs/images/wtype-slip.png" width="600" alt="The floating slip while listening, and stamped once the text is typed">
+
+</div>
+
+## Why Wtype
+
+* **Private by default.** Speech is recognised on your computer. No account, no telemetry.
+* **No word limit.** Dictate up to ten minutes at a time, as often as you like.
+* **Works where you type.** Text is pasted or typed into the focused app.
+* **Kind to your microphone.** It is open only while you record, and hands-free
+  stops by itself after 30 seconds of quiet.
+
+## Contents
+
+- [Features](#features)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [Performance](#performance)
+- [Privacy](#privacy)
+- [Troubleshooting](#troubleshooting)
+- [How it works](#how-it-works)
+- [Project status](#project-status)
+- [Contributing](#contributing)
+- [Credits and license](#credits-and-license)
 
 ## Features
 
-**Dictation**
-
-* Live words on a floating paper slip while you speak.
-* Hold **Ctrl+Space** to talk, or tap once for hands-free, which ends after 30
-  seconds of quiet.
-* 25 European languages (NVIDIA Parakeet TDT 0.6B v3), up to ten minutes at a time.
-* Removes "um", "uh" and stutters; "at 2, actually 3" becomes "at 3".
-* Spoken commands: "new line", "bullet point", "number one … number two",
-  "question mark", "scratch that", "press enter", "camel case", "snake case".
-
-**Your words**
-
-* Dictionary, spoken snippets and three writing styles.
-* **Fix a word** once and it is remembered.
-
-**Beyond dictation**
-
-* **Edit highlighted text by voice** with a local Ollama model or your own provider.
-* **Transcribe recordings:** drop an audio or video file on the window.
-* **Notes** page, searchable local archive, paste the last dictation again.
-* **Undo cancel** for an accidental Esc.
-* Warns when the microphone is silent, and frees about 1 GB of memory when idle.
-
-## Speed
-
-Ryzen 5 4600H, CPU only, synthetic English speech fed at speaking pace. Time from
-the end of speech to the finished text:
-
-| Speech | Wait |
+| | |
 | --- | --- |
-| 3 s | 0.25 s |
-| 8 s | 0.45 s |
-| 15 s | 0.4–0.55 s |
-| 40 s | 0.7 s |
-
-Typing it into another app adds about 0.1–0.2 s.
+| **Live dictation** | Words appear on a floating paper slip while you speak |
+| **25 European languages** | NVIDIA Parakeet TDT 0.6B v3 |
+| **Clean text** | Removes "um", "uh" and stutters; "at 2, actually 3" becomes "at 3" |
+| **Your words** | Dictionary, spoken snippets, three writing styles, and **Fix a word** |
+| **Voice editing** | Change highlighted text with a local Ollama model or your own provider |
+| **Recordings** | Drop an audio or video file on the window to transcribe it (needs `ffmpeg`) |
+| **Notes and archive** | A Notes page and a searchable local archive (off until you turn it on) |
+| **Safety nets** | Undo an accidental cancel, paste the last dictation again, muted-mic warning |
 
 ## Install
 
-| System | Wtype | How |
+| System | Supported | How |
 | --- | --- | --- |
-| **Linux** | Yes | One command, below |
+| **Linux** | Yes | [One command](#linux) |
 | **Windows** | Not yet | [See below](#windows-and-macos) |
 | **macOS** | Not yet | [See below](#windows-and-macos) |
 
@@ -147,7 +148,16 @@ and privacy terms:
 * **macOS:** [FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta. By
   default it sends your speech to an online provider and needs an API key.
 
-## Keys
+## Quick start
+
+1. Open **Wtype** from your app launcher.
+2. Click **Allow typing** and approve the desktop dialog.
+3. Click **Set shortcut** and approve the desktop dialog.
+4. Click into any text box, hold **Ctrl+Space**, speak, and let go.
+
+## Usage
+
+### Keys
 
 | Keys | Does |
 | --- | --- |
@@ -167,13 +177,77 @@ these as custom shortcuts in your desktop's keyboard settings if you want them
 | `wtype-voice --paste-last` | Paste the last dictation again |
 | `wtype-voice --edit-selection` | Change the highlighted text by voice |
 
+### Spoken commands
+
+| Say | Result |
+| --- | --- |
+| "new line", "new paragraph" | Line or paragraph break |
+| "bullet point" | A bulleted line |
+| "number one … number two" | A numbered list |
+| "question mark" | ? |
+| "scratch that" | Removes what you just said |
+| "press enter" | Presses Enter after typing |
+| "camel case", "snake case", "kebab case", "all caps" | Shapes the words that follow, up to the next pause |
+
+## Performance
+
+Ryzen 5 4600H, CPU only, synthetic English speech fed at speaking pace. Time from
+the end of speech to the finished text:
+
+| Speech | Wait |
+| --- | --- |
+| 3 s | 0.25 s |
+| 8 s | 0.45 s |
+| 15 s | 0.4–0.55 s |
+| 40 s | 0.7 s |
+
+Typing it into another app adds about 0.1–0.2 s.
+
 ## Privacy
 
 Audio and text stay on your computer. Nothing is sent anywhere unless you set up
-a remote provider yourself. The archive is off until you turn it on. Details:
+a remote provider yourself. Installing downloads packages, the code and the
+speech model. The archive is off until you turn it on. Details:
 [docs/linux/PRIVACY.md](docs/linux/PRIVACY.md).
 
-## Status
+## Troubleshooting
+
+<details>
+<summary><b>The shortcut does nothing, or uses different keys</b></summary>
+
+Your desktop may keep an earlier choice; change it in its keyboard settings. If it
+has no global shortcuts, add a custom shortcut that runs `wtype-voice --toggle`
+while Wtype is running.
+</details>
+
+<details>
+<summary><b>"I can't hear you"</b></summary>
+
+Check that the microphone is not muted, or pick another one in **Settings**.
+</details>
+
+<details>
+<summary><b>ONNX Runtime is missing</b></summary>
+
+Install your distribution's `libonnxruntime` (1.17 or newer), or copy the library
+into `~/.local/share/wtype-voice/runtime/`.
+</details>
+
+<details>
+<summary><b>Text does not appear in other apps</b></summary>
+
+Allow typing in Wtype, and install `xclip`. X11 desktops also need `xdotool`;
+Sway and Hyprland need `wtype`. Or choose **Just copy** in Settings.
+</details>
+
+## How it works
+
+Wtype is written in Rust with GTK4. Audio is captured only during a recording,
+split at pauses, and recognised by the Parakeet model through ONNX Runtime while
+you are still speaking. The text is tidied, then pasted or typed for you. See
+[docs/linux/ARCHITECTURE.md](docs/linux/ARCHITECTURE.md).
+
+## Project status
 
 Early. Recognition and the window are covered by automated tests and tried with
 synthetic speech, on one machine: Ubuntu 26.04, GNOME, x86_64. The other systems
@@ -181,6 +255,17 @@ above have not been tried, and neither has ARM. The one-line installer has only
 been dry-run with stand-in tools, not on a fresh system. Global shortcuts, typing into
 other apps and reading highlighted text still need testing on real desktops.
 Where a desktop has no global shortcuts, bind `wtype-voice --toggle` to a key.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md),
+then run the checks:
+
+```bash
+cd linux && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
+```
+
+[Report a bug or request a feature](https://github.com/MrinallSamal-byte/Wtype/issues).
 
 ## Credits and license
 
@@ -191,6 +276,6 @@ Nishant Tiwari and its contributors, which began as a fork of
 The on-device engine, live floating slip, typewriter design and the features
 above that build on them were added by Mrinall Samal.
 
-[MIT license](LICENSE). See [ThirdPartyNotices.md](ThirdPartyNotices.md). Speech
+Created by **Mrinall Samal**. [MIT license](LICENSE). See [ThirdPartyNotices.md](ThirdPartyNotices.md). Speech
 model: NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0). Typefaces: Special Elite
 (Apache 2.0), EB Garamond and Figtree (OFL).
