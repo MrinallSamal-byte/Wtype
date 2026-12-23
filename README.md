@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="linux/resources/app.wtype.linux.svg" width="128" alt="Wtype logo: a voice waveform in the shape of a W">
+</p>
+
 # Wtype
 
 **Offline voice typing for Linux.** Hold a key, talk, let go, and your words are
@@ -6,6 +10,8 @@ no word limit, no telemetry.
 
 by **Mrinall Samal**
 
+[Install](#install) · [Keys](#keys) · [Privacy](#privacy)
+
 ![The floating slip while listening, and stamped once the text is typed](docs/images/wtype-slip.png)
 
 ## Features
@@ -13,7 +19,8 @@ by **Mrinall Samal**
 **Dictation**
 
 * Live words on a floating paper slip while you speak.
-* Hold to talk, or tap once for hands-free.
+* Hold **Ctrl+Space** to talk, or tap once for hands-free, which ends after 30
+  seconds of quiet.
 * 25 European languages (NVIDIA Parakeet TDT 0.6B v3), up to ten minutes at a time.
 * Removes "um", "uh" and stutters; "at 2, actually 3" becomes "at 3".
 * Spoken commands: "new line", "bullet point", "number one … number two",
@@ -47,6 +54,34 @@ the end of speech to the finished text:
 Typing it into another app adds about 0.1–0.2 s.
 
 ## Install
+
+| System | Wtype | How |
+| --- | --- | --- |
+| **Linux** | Yes | One command, below |
+| **Windows** | Not yet | [See below](#windows-and-macos) |
+| **macOS** | Not yet | [See below](#windows-and-macos) |
+
+### Linux
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrinallSamal-byte/Wtype/main/get.sh | sh
+```
+
+It works with `apt`, `dnf` and `pacman`. It installs the system packages (it asks
+for your password), installs Rust with rustup if yours is missing or older than
+1.89, downloads the speech model (about 670 MB, once), then builds Wtype for your
+user. Run it again to update. [Read the script](get.sh) first if you like.
+
+Open **Wtype** from your app launcher and follow the getting-started note.
+
+To remove it:
+
+```bash
+~/.local/src/Wtype/linux/install.sh --uninstall
+```
+
+<details>
+<summary><b>Install by hand instead</b></summary>
 
 Developed on Ubuntu 26.04 with GNOME on Wayland. You need
 [Rust](https://rustup.rs) 1.89 or newer and a few packages.
@@ -97,14 +132,34 @@ git clone https://github.com/MrinallSamal-byte/Wtype.git
 cd Wtype/linux && ./install.sh "$HOME/parakeet"
 ```
 
-Open **Wtype** from your app launcher and follow the getting-started note.
-Remove it with `./install.sh --uninstall`.
+</details>
+
+### Windows and macOS
+
+Wtype is built for the Linux desktop and has **no Windows or macOS version**, so
+there is no command that installs it there. These related projects are
+**different apps**, made and maintained by other people, with their own features
+and privacy terms:
+
+* **Windows:** the
+  [Notype preview](https://github.com/nishant-Tiwari24/notype/releases) by Nishant
+  Tiwari and contributors. It is unsigned, so Windows may warn before running it.
+* **macOS:** [FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta. By
+  default it sends your speech to an online provider and needs an API key.
 
 ## Keys
 
-The talk key is set inside the app. Add these as custom shortcuts in your
-desktop's keyboard settings if you want them (Settings in the app copies each
-command for you):
+| Keys | Does |
+| --- | --- |
+| **Ctrl+Space** (hold) | Talk; let go to type |
+| **Ctrl+Space** (tap) | Hands-free; tap again to finish |
+| **Super+Z** | Start or finish hands-free |
+| **Esc** | Cancel, with the Wtype window focused |
+
+Turn the first three on with **Set shortcut** in Settings; your desktop may let
+you choose other keys. While they are on, other apps do not receive them. Add
+these as custom shortcuts in your desktop's keyboard settings if you want them
+(Settings in the app copies each command for you):
 
 | Command | Does |
 | --- | --- |
@@ -122,7 +177,8 @@ a remote provider yourself. The archive is off until you turn it on. Details:
 
 Early. Recognition and the window are covered by automated tests and tried with
 synthetic speech, on one machine: Ubuntu 26.04, GNOME, x86_64. The other systems
-above have not been tried, and neither has ARM. Global shortcuts, typing into
+above have not been tried, and neither has ARM. The one-line installer has only
+been dry-run with stand-in tools, not on a fresh system. Global shortcuts, typing into
 other apps and reading highlighted text still need testing on real desktops.
 Where a desktop has no global shortcuts, bind `wtype-voice --toggle` to a key.
 
