@@ -574,6 +574,7 @@ fn a_forgotten_hands_free_recording_ends_after_quiet() {
 fn the_last_ten_seconds_of_quiet_are_counted_down() {
     use std::time::Duration as D;
     let mut quiet = wtype_voice::recording::Quiet::default();
+    quiet.update(D::ZERO, 0.002, false);
     quiet.update(D::from_secs(5), 0.08, false);
     assert_eq!(quiet.countdown(D::from_secs(24)), None);
     assert_eq!(quiet.countdown(D::from_secs(25)), Some(10));
