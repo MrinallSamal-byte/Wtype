@@ -22,10 +22,10 @@ Hold a key, talk, let go, and your words are typed where the cursor is.
 ## See it in action
 
 <p align="center">
-  <img src="docs/images/wtype-demo.gif" width="560" alt="Animated demo: click into a text box, hold Ctrl+Space and speak, let go, and the words are typed; or tap for hands-free, which stops after 30 seconds of quiet">
+  <img src="docs/images/wtype-demo.gif" width="560" alt="Animated mock-ups of Wtype: speaking a question to Claude, dictating an email that is tidied up, naming a variable in a code editor, and rewriting a highlighted chat message by voice">
 </p>
 
-<p align="center"><sub>An animation of the steps with sample text, drawn with the app's floating slip; not a screen recording.</sub></p>
+<p align="center"><sub>Animated mock-ups with sample text, not screen recordings. The clean-up shown is Wtype's own; voice editing needs a text model such as Ollama. Wtype is not affiliated with the apps shown.</sub></p>
 
 ## Why Wtype
 
