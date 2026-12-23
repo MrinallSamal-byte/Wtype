@@ -1,5 +1,7 @@
 use serde_json::json;
-use std::{cell::Cell, os::unix::fs::PermissionsExt};
+use std::cell::Cell;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use wtype_voice::{
     config::{endpoint, vocabulary, Config},
     history::History,
@@ -57,18 +59,12 @@ fn settings_roundtrip_private_and_no_keys() {
     c.save(&path).unwrap();
     let loaded = Config::load(&path).unwrap();
     assert_eq!(loaded.vocabulary, ["Rust", "Linux"]);
-    assert_eq!(
-        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-    assert_eq!(
-        std::fs::metadata(path.parent().unwrap())
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777,
-        0o700
-    );
+    #[cfg(unix)]
+    {
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(path.parent().unwrap()), 0o700);
+    }
     assert!(!std::fs::read_to_string(path).unwrap().contains("api_key"));
 }
 #[test]
@@ -604,6 +600,8 @@ fn a_held_talk_key_is_never_ended_for_quiet() {
     );
 }
 
+// Only Linux ever saved the old defaults.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_old_long_shortcut_defaults_become_two_key_ones() {
     use std::os::unix::fs::PermissionsExt;

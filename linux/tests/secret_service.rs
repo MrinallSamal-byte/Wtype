@@ -1,4 +1,4 @@
-#![cfg(feature = "desktop")]
+#![cfg(all(feature = "desktop", target_os = "linux"))]
 use std::time::{Duration, Instant};
 use wtype_voice::security;
 

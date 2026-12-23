@@ -1081,6 +1081,9 @@ impl App {
             Phase::Idle => {}
             _ => return,
         }
+        if !typer::CAN_EDIT_SELECTION {
+            return self.status("Editing by voice is only available on Linux for now.");
+        }
         if !typer::installed("xclip") {
             self.status("Install xclip to edit highlighted text.");
             return self.bar(Command::Error {
