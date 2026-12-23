@@ -11,7 +11,10 @@ pub mod live;
 pub mod media;
 pub mod pipeline;
 pub mod polish;
+// Windows and macOS have their own shortcuts, typing and tray, with the same
+// interface as the Linux ones.
 #[cfg(feature = "desktop")]
+#[cfg_attr(not(target_os = "linux"), path = "desktop/portal.rs")]
 pub mod portal;
 pub mod provider;
 pub mod recording;
@@ -36,7 +39,7 @@ pub enum Error {
     Response,
     #[error("Microphone unavailable, disconnected, or using an unsupported format.")]
     Audio,
-    #[error("Secret Service is unavailable or locked. Unlock your desktop keyring and retry.")]
+    #[error("The system key store is unavailable or locked. Unlock it and retry.")]
     Secret,
 }
 pub type Result<T> = std::result::Result<T, Error>;
@@ -44,8 +47,11 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[cfg(feature = "desktop")]
 pub mod capture;
 #[cfg(feature = "desktop")]
+#[cfg_attr(not(target_os = "linux"), path = "desktop/insertion.rs")]
 pub mod insertion;
 #[cfg(feature = "desktop")]
+#[cfg_attr(not(target_os = "linux"), path = "desktop/tray.rs")]
 pub mod tray;
 #[cfg(feature = "desktop")]
+#[cfg_attr(not(target_os = "linux"), path = "desktop/typer.rs")]
 pub mod typer;

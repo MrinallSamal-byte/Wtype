@@ -4,6 +4,95 @@ pub enum Event {
     HoldUp,
     ToggleDown,
     ToggleUp,
+    /// An extra shortcut the person chose was pressed.
+    Pressed(Extra),
+}
+/// Actions that have no shortcut until the person records one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extra {
+    PasteLast,
+    Cancel,
+    EditSelection,
+}
+impl Extra {
+    pub const ALL: [Self; 3] = [Self::PasteLast, Self::Cancel, Self::EditSelection];
+    /// The name the desktop knows the shortcut by.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::PasteLast => "paste",
+            Self::Cancel => "cancel",
+            Self::EditSelection => "edit",
+        }
+    }
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::PasteLast => "Paste last dictation",
+            Self::Cancel => "Cancel dictation",
+            Self::EditSelection => "Edit highlighted text by voice",
+        }
+    }
+}
+
+/// Keys that may be used on their own, without Ctrl, Alt, Shift or Super.
+fn is_function_key(key: &str) -> bool {
+    key.strip_prefix('F')
+        .is_some_and(|n| n.parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)))
+}
+
+/// The setting for a key pressed while some modifiers are held, such as
+/// "CTRL+ALT+space". `key` is the toolkit's name for it. `None` for keys that
+/// cannot make a shortcut, including a letter with no modifier, which would be
+/// taken away from every other app.
+pub fn recorded(ctrl: bool, alt: bool, shift: bool, logo: bool, key: &str) -> Option<String> {
+    const NAMED: [&str; 24] = [
+        "space",
+        "Return",
+        "Tab",
+        "BackSpace",
+        "Delete",
+        "Insert",
+        "Home",
+        "End",
+        "Prior",
+        "Next",
+        "Left",
+        "Right",
+        "Up",
+        "Down",
+        "grave",
+        "minus",
+        "equal",
+        "comma",
+        "period",
+        "slash",
+        "semicolon",
+        "apostrophe",
+        "bracketleft",
+        "bracketright",
+    ];
+    let single = key.len() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric());
+    let key = if single {
+        key.to_ascii_lowercase()
+    } else if NAMED.contains(&key) || is_function_key(key) {
+        key.to_owned()
+    } else {
+        return None;
+    };
+    // Shift alone only types a capital.
+    if !(ctrl || alt || logo || is_function_key(&key)) {
+        return None;
+    }
+    let mut parts: Vec<&str> = [
+        (ctrl, "CTRL"),
+        (alt, "ALT"),
+        (shift, "SHIFT"),
+        (logo, "LOGO"),
+    ]
+    .into_iter()
+    .filter_map(|(held, name)| held.then_some(name))
+    .collect();
+    parts.push(&key);
+    Some(parts.join("+"))
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -109,6 +198,8 @@ pub fn key_names(description: &str) -> Vec<String> {
         .filter(|key| !key.is_empty())
         .map(|key| match key.to_ascii_lowercase().as_str() {
             "control" | "ctrl" | "primary" => "Ctrl".into(),
+            "alt" => "Alt".into(),
+            "shift" => "Shift".into(),
             "super" | "logo" | "meta" => "Super".into(),
             _ => {
                 let mut letters = key.chars();

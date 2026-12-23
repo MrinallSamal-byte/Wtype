@@ -4,6 +4,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/MrinallSamal-byte/Wtype/main/get.sh | sh
 #
 # Run it as yourself. It asks for sudo only to install system packages.
+# For testing: WTYPE_SOURCE builds an existing checkout, and WTYPE_SKIP_MODEL=1
+# leaves the speech model out.
 set -eu
 
 repo=https://github.com/MrinallSamal-byte/Wtype.git
@@ -142,23 +144,25 @@ download_runtime() {
 }
 
 main() {
-    [ "$(uname -s)" = Linux ] || die "Wtype runs on Linux only."
+    [ "$(uname -s)" = Linux ] || die "this installer is for Linux. See the README for Windows and macOS."
     data="${XDG_DATA_HOME:-$HOME/.local/share}/wtype-voice"
-    source="$HOME/.local/src/Wtype"
+    source="${WTYPE_SOURCE:-$HOME/.local/src/Wtype}"
 
     say "Installing system packages"
     packages
     rust
 
     say "Getting the code"
-    if [ -d "$source/.git" ]; then
+    if [ -n "${WTYPE_SOURCE:-}" ]; then
+        echo "Using $source"
+    elif [ -d "$source/.git" ]; then
         git -C "$source" pull --ff-only
     else
         git clone --depth 1 "$repo" "$source"
     fi
 
     model=
-    if ! have_model "$data/models/$model_name"; then
+    if [ -z "${WTYPE_SKIP_MODEL:-}" ] && ! have_model "$data/models/$model_name"; then
         say "Downloading the speech model (about 670 MB, once)"
         if [ -d "$data/models/$model_name" ] && [ ! -L "$data/models/$model_name" ]; then
             # A real folder with files missing: fill it where it is.

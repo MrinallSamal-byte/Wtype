@@ -41,20 +41,52 @@ fn runtime_library() -> Result<PathBuf> {
     // A copy placed by the user wins, for distributions without a package.
     // Otherwise the newest versioned system library.
     let own = crate::config::app_path("XDG_DATA_HOME", ".local/share", "runtime").ok();
-    let system = [
+    // Only full paths: Windows ships an old copy that a bare name would find.
+    let system = system_folders();
+    if let Some(library) = own.and_then(|dir| newest_runtime(&[dir])) {
+        return Ok(library);
+    }
+    newest_runtime(&system).ok_or(Error::Invalid(
+        "ONNX Runtime 1.17 or newer is needed. Run the Wtype installer again.",
+    ))
+}
+
+#[cfg(target_os = "linux")]
+fn system_folders() -> Vec<PathBuf> {
+    [
         "/usr/lib/x86_64-linux-gnu",
         "/usr/lib/aarch64-linux-gnu",
         "/usr/lib64",
         "/usr/lib",
         "/usr/local/lib",
     ]
-    .map(PathBuf::from);
-    if let Some(library) = own.and_then(|dir| newest_runtime(&[dir])) {
-        return Ok(library);
+    .map(PathBuf::from)
+    .to_vec()
+}
+#[cfg(target_os = "macos")]
+fn system_folders() -> Vec<PathBuf> {
+    ["/opt/homebrew/lib", "/usr/local/lib"]
+        .map(PathBuf::from)
+        .to_vec()
+}
+/// Beside the program.
+#[cfg(windows)]
+fn system_folders() -> Vec<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .into_iter()
+        .collect()
+}
+
+fn is_runtime(name: &str) -> bool {
+    if cfg!(windows) {
+        name.eq_ignore_ascii_case("onnxruntime.dll")
+    } else if cfg!(target_os = "macos") {
+        name.starts_with("libonnxruntime.") && name.ends_with(".dylib")
+    } else {
+        name.starts_with("libonnxruntime.so")
     }
-    newest_runtime(&system).ok_or(Error::Invalid(
-        "ONNX Runtime 1.17 or newer is needed. Install your distribution's libonnxruntime package.",
-    ))
 }
 
 fn newest_runtime(folders: &[PathBuf]) -> Option<PathBuf> {
@@ -67,7 +99,7 @@ fn newest_runtime(folders: &[PathBuf]) -> Option<PathBuf> {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("libonnxruntime.so"))
+                .is_some_and(is_runtime)
         })
         .collect();
     found.sort();
@@ -82,7 +114,9 @@ fn run_error<T>(_: T) -> Error {
 }
 
 /// Points stderr at /dev/null until dropped.
+#[cfg(unix)]
 struct Silence(Option<std::os::fd::OwnedFd>);
+#[cfg(unix)]
 impl Silence {
     fn stderr() -> Self {
         use std::os::fd::AsFd;
@@ -93,11 +127,20 @@ impl Silence {
         Self(saved)
     }
 }
+#[cfg(unix)]
 impl Drop for Silence {
     fn drop(&mut self) {
         if let Some(saved) = &self.0 {
             let _ = rustix::stdio::dup2_stderr(saved);
         }
+    }
+}
+#[cfg(windows)]
+struct Silence;
+#[cfg(windows)]
+impl Silence {
+    fn stderr() -> Self {
+        Self
     }
 }
 
@@ -125,7 +168,7 @@ fn environment() -> Result<&'static Environment> {
 /// The allocator keeps freed memory for later; a released model is large
 /// enough that the rest of the desktop should get it back.
 fn release_memory() {
-    #[cfg(target_env = "gnu")]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // SAFETY: malloc_trim takes no pointers and may be called from any thread.
     unsafe {
         libc::malloc_trim(0);

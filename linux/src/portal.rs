@@ -1,6 +1,6 @@
 //! GlobalShortcuts with a dedicated D-Bus connection per registration. Dropping an
 //! attempt cannot leave another attempt's session or listeners alive.
-use crate::shortcuts::Event;
+use crate::shortcuts::{Event, Extra};
 use futures_util::StreamExt;
 use std::{collections::HashMap, time::Duration};
 use tokio::sync::oneshot;
@@ -106,6 +106,7 @@ fn bindings(shortcuts: Vec<Shortcut>) -> Result<Bindings, Failure> {
         match id.as_str() {
             "hold" if hold.is_none() => hold = Some(description),
             "toggle" if toggle.is_none() => toggle = Some(description),
+            id if Extra::ALL.iter().any(|extra| extra.id() == id) => {}
             _ => return Err(Failure::InvalidBindings),
         }
     }
@@ -186,6 +187,17 @@ pub(crate) async fn register_host(connection: &Connection) -> Result<(), Failure
 pub async fn run(
     hold: &str,
     toggle: &str,
+    cancel: oneshot::Receiver<()>,
+    notify: impl Fn(Notice),
+    timeouts: Timeouts,
+) {
+    run_with(hold, toggle, &[], cancel, notify, timeouts).await;
+}
+/// [`run`] with the person's optional shortcuts as well.
+async fn run_with(
+    hold: &str,
+    toggle: &str,
+    extras: &[(Extra, String)],
     mut cancel: oneshot::Receiver<()>,
     notify: impl Fn(Notice),
     timeouts: Timeouts,
@@ -295,7 +307,7 @@ pub async fn run(
             .receive_signal("Response")
             .await
             .map_err(|_| Failure::Unavailable)?;
-        let shortcuts = vec![
+        let mut shortcuts = vec![
             (
                 "hold",
                 Dict::from([
@@ -311,6 +323,15 @@ pub async fn run(
                 ]),
             ),
         ];
+        for (extra, keys) in extras {
+            shortcuts.push((
+                extra.id(),
+                Dict::from([
+                    ("description".into(), value(extra.description())),
+                    ("preferred_trigger".into(), value(keys)),
+                ]),
+            ));
+        }
         let session_object =
             OwnedObjectPath::try_from(session_path.as_str()).map_err(|_| Failure::Unavailable)?;
         notify(Notice::Progress(Stage::Approval));
@@ -374,7 +395,7 @@ pub async fn run(
                         signal = activated.next() => {
                             let Some(signal) = signal else { break Some(Failure::Disconnected); };
                             let Ok((path, id, _, _)) = signal.body().deserialize::<(OwnedObjectPath, String, u64, Dict)>() else { break Some(Failure::InvalidEvent); };
-                            if path.as_str() == session_path { match id.as_str() { "hold" => notify(Notice::Event(Event::HoldDown)), "toggle" => notify(Notice::Event(Event::ToggleDown)), _ => {} } }
+                            if path.as_str() == session_path { match id.as_str() { "hold" => notify(Notice::Event(Event::HoldDown)), "toggle" => notify(Notice::Event(Event::ToggleDown)), id => if let Some(extra) = Extra::ALL.into_iter().find(|extra| extra.id() == id) { notify(Notice::Event(Event::Pressed(extra))) } } }
                         }
                         signal = deactivated.next() => {
                             let Some(signal) = signal else { break Some(Failure::Disconnected); };
@@ -416,6 +437,7 @@ pub async fn run(
 pub fn start(
     hold: String,
     toggle: String,
+    extras: Vec<(Extra, String)>,
     notify: impl Fn(Notice) + Send + 'static,
 ) -> oneshot::Sender<()> {
     let (stop, cancel) = oneshot::channel();
@@ -424,9 +446,14 @@ pub fn start(
             .enable_all()
             .build()
         {
-            Ok(runtime) => {
-                runtime.block_on(run(&hold, &toggle, cancel, notify, Timeouts::default()))
-            }
+            Ok(runtime) => runtime.block_on(run_with(
+                &hold,
+                &toggle,
+                &extras,
+                cancel,
+                notify,
+                Timeouts::default(),
+            )),
             Err(_) => notify(Notice::Unavailable(Failure::Unavailable)),
         }
     });

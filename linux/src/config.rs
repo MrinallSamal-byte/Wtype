@@ -1,12 +1,12 @@
 use crate::{
     polish::{Snippet, Style},
+    shortcuts::Extra,
     Error, Result,
 };
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{Read, Write},
-    os::unix::fs::{DirBuilderExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 const MAX_CONFIG_BYTES: usize = 524_288;
@@ -29,6 +29,14 @@ pub struct Config {
     pub save_history: bool,
     pub hold_shortcut: String,
     pub toggle_shortcut: String,
+    /// Optional shortcuts; empty means none. Left out of the file when unused,
+    /// so an older Wtype can still read it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub paste_shortcut: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cancel_shortcut: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub edit_shortcut: String,
     pub setup_complete: bool,
     pub run_in_background: bool,
     pub recording_popup: bool,
@@ -69,8 +77,11 @@ impl Default for Config {
             save_history: false,
             hold_shortcut: HOLD_SHORTCUT.into(),
             toggle_shortcut: TOGGLE_SHORTCUT.into(),
+            paste_shortcut: String::new(),
+            cancel_shortcut: String::new(),
+            edit_shortcut: String::new(),
             setup_complete: false,
-            run_in_background: true,
+            run_in_background: RUN_IN_BACKGROUND,
             recording_popup: true,
             automatic_insertion: false,
             engine: "local".into(),
@@ -87,15 +98,47 @@ impl Default for Config {
         }
     }
 }
-/// Two keys each, and neither is taken by a stock GNOME desktop.
+/// Two keys each, and none is taken by a stock desktop: Windows keeps Win+Z,
+/// and macOS uses Ctrl+Space to change the input language.
+#[cfg(target_os = "linux")]
 const HOLD_SHORTCUT: &str = "CTRL+space";
+#[cfg(target_os = "linux")]
 const TOGGLE_SHORTCUT: &str = "LOGO+z";
+#[cfg(windows)]
+const HOLD_SHORTCUT: &str = "CTRL+space";
+#[cfg(windows)]
+const TOGGLE_SHORTCUT: &str = "CTRL+F8";
+#[cfg(target_os = "macos")]
+const HOLD_SHORTCUT: &str = "ALT+space";
+#[cfg(target_os = "macos")]
+const TOGGLE_SHORTCUT: &str = "ALT+z";
+/// Without a tray to return through, closing the window quits.
+const RUN_IN_BACKGROUND: bool = cfg!(target_os = "linux");
 
 impl Config {
+    /// The optional shortcuts that have been set.
+    pub fn extra_shortcuts(&self) -> Vec<(Extra, String)> {
+        Extra::ALL
+            .into_iter()
+            .filter_map(|extra| {
+                let keys = match extra {
+                    Extra::PasteLast => &self.paste_shortcut,
+                    Extra::Cancel => &self.cancel_shortcut,
+                    // Voice editing is only on Linux.
+                    Extra::EditSelection if cfg!(target_os = "linux") => &self.edit_shortcut,
+                    Extra::EditSelection => return None,
+                };
+                (!keys.is_empty()).then(|| (extra, keys.clone()))
+            })
+            .collect()
+    }
     /// Settings saved with the old three- and four-key defaults move to the
     /// short ones. Keys the person chose themselves are left alone.
     fn adopt_short_shortcuts(&mut self) {
-        if self.hold_shortcut == "CTRL+ALT+space" && self.toggle_shortcut == "CTRL+ALT+SHIFT+space"
+        // Only Linux ever saved the old defaults.
+        if cfg!(target_os = "linux")
+            && self.hold_shortcut == "CTRL+ALT+space"
+            && self.toggle_shortcut == "CTRL+ALT+SHIFT+space"
         {
             self.hold_shortcut = HOLD_SHORTCUT.into();
             self.toggle_shortcut = TOGGLE_SHORTCUT.into();
@@ -156,18 +199,24 @@ impl Config {
                 "Vocabulary allows up to 500 terms of 200 bytes, one per line.",
             ));
         }
-        if self.hold_shortcut.is_empty()
-            || self.toggle_shortcut.is_empty()
-            || self.hold_shortcut == self.toggle_shortcut
-            || self.hold_shortcut.len() > 100
-            || self.toggle_shortcut.len() > 100
-            || self.hold_shortcut.chars().any(char::is_control)
-            || self.toggle_shortcut.chars().any(char::is_control)
-            || self.hold_shortcut.trim().is_empty()
-            || self.toggle_shortcut.trim().is_empty()
-        {
+        let required = [&self.hold_shortcut, &self.toggle_shortcut];
+        let extras = [
+            &self.paste_shortcut,
+            &self.cancel_shortcut,
+            &self.edit_shortcut,
+        ];
+        let used: Vec<&String> = required
+            .into_iter()
+            .chain(extras.into_iter().filter(|s| !s.is_empty()))
+            .collect();
+        if used.iter().enumerate().any(|(i, keys)| {
+            keys.trim().is_empty()
+                || keys.len() > 100
+                || keys.chars().any(char::is_control)
+                || used[..i].iter().any(|k| k.eq_ignore_ascii_case(keys))
+        }) {
             return Err(Error::Invalid(
-                "Choose two different shortcut combinations.",
+                "Choose a different shortcut combination for each action.",
             ));
         }
         Ok(())
@@ -239,12 +288,26 @@ pub fn app_path(kind: &str, fallback: &str, file: &str) -> Result<PathBuf> {
     let root = std::env::var_os(kind)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(fallback)))
+        .or_else(|| home_folder(kind, fallback))
         .ok_or(Error::Storage)?;
     if !root.is_absolute() {
         return Err(Error::Storage);
     }
     Ok(root.join("wtype-voice").join(file))
+}
+#[cfg(unix)]
+fn home_folder(_kind: &str, fallback: &str) -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|p| PathBuf::from(p).join(fallback))
+}
+/// Windows keeps settings in AppData\Roaming and large data in AppData\Local.
+#[cfg(windows)]
+fn home_folder(kind: &str, _fallback: &str) -> Option<PathBuf> {
+    let name = if kind == "XDG_CONFIG_HOME" {
+        "APPDATA"
+    } else {
+        "LOCALAPPDATA"
+    };
+    std::env::var_os(name).map(PathBuf::from)
 }
 /// The app has been called Notype and Typeslip. Move that folder to the current
 /// name, once, so settings, notes and statistics come along.
@@ -276,25 +339,39 @@ pub fn adopt_old_data() {
 }
 pub fn atomic_save(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = path.parent().ok_or(Error::Storage)?;
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(parent)
-        .map_err(|_| Error::Storage)?;
-    let meta = fs::symlink_metadata(parent).map_err(|_| Error::Storage)?;
-    if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
-        return Err(Error::Invalid(
-            "Wtype's data directory must be private (mode 0700).",
-        ));
-    }
+    private_folder(parent)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|_| Error::Storage)?;
     temp.write_all(bytes)
         .and_then(|_| temp.as_file().sync_all())
         .map_err(|_| Error::Storage)?;
     temp.persist(path).map_err(|_| Error::Storage)?;
+    // Make the rename itself durable. Windows cannot open a folder this way.
+    #[cfg(unix)]
     fs::File::open(parent)
         .and_then(|f| f.sync_all())
-        .map_err(|_| Error::Storage)
+        .map_err(|_| Error::Storage)?;
+    Ok(())
+}
+#[cfg(unix)]
+fn private_folder(folder: &Path) -> Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(folder)
+        .map_err(|_| Error::Storage)?;
+    let meta = fs::symlink_metadata(folder).map_err(|_| Error::Storage)?;
+    if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
+        return Err(Error::Invalid(
+            "Wtype's data directory must be private (mode 0700).",
+        ));
+    }
+    Ok(())
+}
+/// Folders under AppData are private to their user already.
+#[cfg(windows)]
+fn private_folder(folder: &Path) -> Result<()> {
+    fs::create_dir_all(folder).map_err(|_| Error::Storage)
 }
 pub fn vocabulary(text: &str) -> Vec<String> {
     let mut result = Vec::new();

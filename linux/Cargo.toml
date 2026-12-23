@@ -4,12 +4,12 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
-description = "Native Linux dictation client for Wtype (development)"
+description = "Offline voice typing"
 publish = false
 
 [features]
 default = ["desktop"]
-desktop = ["dep:libc", "dep:rustix", "dep:ort", "dep:x11rb", "dep:gdk4-x11", "dep:pangocairo", "dep:cairo-rs", "dep:gtk", "dep:cpal", "dep:keyring", "dep:secret-store", "dep:zbus", "dep:tokio", "dep:futures-util"]
+desktop = ["dep:libc", "dep:rustix", "dep:ort", "dep:x11rb", "dep:gdk4-x11", "dep:pangocairo", "dep:cairo-rs", "dep:gtk", "dep:cpal", "dep:keyring", "dep:secret-store", "dep:zbus", "dep:tokio", "dep:futures-util", "dep:global-hotkey", "dep:enigo", "dep:arboard", "dep:windows-keys", "dep:apple-keys"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -22,21 +22,37 @@ zeroize = "1"
 gtk = { package = "gtk4", version = "0.9", optional = true }
 cpal = { version = "0.15", optional = true }
 keyring = { package = "keyring-core", version = "1.1", optional = true }
-secret-store = { package = "dbus-secret-service-keyring-store", version = "1.1", features = ["crypto-rust"], optional = true }
-zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy", "service"], optional = true }
 tokio = { version = "1", features = ["rt", "time", "macros", "sync"], optional = true }
-futures-util = { version = "0.3", optional = true }
-# On-device speech recognition. Loads the distribution's libonnxruntime at run
-# time, so no binary is downloaded while building.
+# On-device speech recognition. Loads ONNX Runtime at run time, so no binary is
+# downloaded while building.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-17"], optional = true }
-# The floating dictation bar is an XWayland override-redirect window.
-x11rb = { version = "0.13", optional = true }
+pangocairo = { version = "0.20", optional = true }
+cairo-rs = { version = "0.20", features = ["png"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["stdio"], optional = true }
 # Returns the released speech model's memory to the system.
 libc = { version = "0.2", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-store = { package = "dbus-secret-service-keyring-store", version = "1.1", features = ["crypto-rust"], optional = true }
+zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy", "service"], optional = true }
+futures-util = { version = "0.3", optional = true }
+# The floating dictation bar is an XWayland override-redirect window.
+x11rb = { version = "0.13", optional = true }
 gdk4-x11 = { version = "0.9", features = ["xlib"], optional = true }
-pangocairo = { version = "0.20", optional = true }
-cairo-rs = { version = "0.20", features = ["png"], optional = true }
+
+# Shortcuts, key presses and the clipboard on Windows and macOS.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+global-hotkey = { version = "0.11", optional = true }
+enigo = { version = "0.6", optional = true }
+arboard = { version = "3.6", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-keys = { package = "windows-native-keyring-store", version = "1.1", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-keys = { package = "apple-native-keyring-store", version = "1.0", features = ["keychain"], optional = true }
 
 [[bin]]
 name = "wtype-voice"
