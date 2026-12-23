@@ -7,10 +7,16 @@
 set -eu
 
 repo=https://github.com/MrinallSamal-byte/Wtype.git
-model_url=https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main
+# A fixed revision, the one Wtype is tested with. Its files have different
+# contents from the newest ones, so change the checksums along with it.
+model_revision=58ad42ca7cd6be27495249391ac7ad53db30d16e
+model_url=https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/$model_revision
 model_name=parakeet-tdt-0.6b-v3-int8
 model_files="encoder-model.int8.onnx decoder_joint-model.int8.onnx vocab.txt"
 runtime_version=1.23.2
+# SHA-256 of the official release archives for that version.
+runtime_sha_x64=1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b
+runtime_sha_aarch64=7c63c73560ed76b1fac6cff8204ffe34fe180e70d6582b5332ec094810241e5c
 
 say() { printf '\n==> %s\n' "$1"; }
 die() {
@@ -18,6 +24,21 @@ die() {
     exit 1
 }
 has() { command -v "$1" >/dev/null 2>&1; }
+matches() { [ "$(sha256sum "$1" | cut -d ' ' -f 1)" = "$2" ]; }
+# Delete a download that is not the file expected, and stop.
+verify() {
+    matches "$1" "$2" && return 0
+    rm -f "$1"
+    die "checksum mismatch for $(basename "${1%.part}"). Nothing from it was installed; try again."
+}
+
+model_sha() {
+    case "$1" in
+        encoder-model.int8.onnx) echo 6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09 ;;
+        decoder_joint-model.int8.onnx) echo eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70 ;;
+        vocab.txt) echo d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d ;;
+    esac
+}
 # Package managers must not read the rest of this script from the pipe.
 admin() {
     if [ "$(id -u)" = 0 ]; then "$@" </dev/null; else sudo "$@" </dev/null; fi
@@ -90,8 +111,11 @@ have_model() {
 download_model() {
     mkdir -p "$1"
     for file in $model_files; do
-        [ -f "$1/$file" ] && continue
+        sha=$(model_sha "$file")
+        # A file already there is kept only if it is the right one.
+        [ -f "$1/$file" ] && matches "$1/$file" "$sha" && continue
         curl -fL --progress-bar -o "$1/$file.part" "$model_url/$file"
+        verify "$1/$file.part" "$sha"
         mv "$1/$file.part" "$1/$file"
     done
 }
@@ -101,8 +125,8 @@ download_runtime() {
     folder="$1/runtime"
     [ -e "$folder/libonnxruntime.so.$runtime_version" ] && return 0
     case "$(uname -m)" in
-        x86_64) arch=x64 ;;
-        aarch64 | arm64) arch=aarch64 ;;
+        x86_64) arch=x64 sha=$runtime_sha_x64 ;;
+        aarch64 | arm64) arch=aarch64 sha=$runtime_sha_aarch64 ;;
         *) die "no ONNX Runtime download for $(uname -m)." ;;
     esac
     say "Downloading ONNX Runtime $runtime_version"
@@ -110,6 +134,7 @@ download_runtime() {
     scratch=$(mktemp -d)
     curl -fL --progress-bar -o "$scratch/runtime.tgz" \
         "https://github.com/microsoft/onnxruntime/releases/download/v$runtime_version/$name.tgz"
+    verify "$scratch/runtime.tgz" "$sha"
     tar -xzf "$scratch/runtime.tgz" -C "$scratch"
     mkdir -p "$folder"
     cp "$scratch/$name/lib/libonnxruntime.so.$runtime_version" "$folder/"

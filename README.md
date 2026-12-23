@@ -71,7 +71,9 @@ curl -fsSL https://raw.githubusercontent.com/MrinallSamal-byte/Wtype/main/get.sh
 It works with `apt`, `dnf` and `pacman`. It installs the system packages (it asks
 for your password), installs Rust with rustup if yours is missing or older than
 1.89, downloads the speech model (about 670 MB, once), then builds Wtype for your
-user. Run it again to update. [Read the script](get.sh) first if you like.
+user. The model and ONNX Runtime downloads are pinned to fixed versions and
+checked against SHA-256 checksums. Run it again to update.
+[Read the script](get.sh) first if you like.
 
 Open **Wtype** from your app launcher and follow the getting-started note.
 
@@ -119,7 +121,7 @@ Download the speech model (about 670 MB, once):
 
 ```bash
 for f in encoder-model.int8.onnx decoder_joint-model.int8.onnx vocab.txt; do
-  curl -L --create-dirs -o "$HOME/parakeet/$f" "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/$f"
+  curl -L --create-dirs -o "$HOME/parakeet/$f" "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/58ad42ca7cd6be27495249391ac7ad53db30d16e/$f"
 done
 ```
 
