@@ -35,6 +35,9 @@ const INSERT: i32 = 0xff63;
 const RETURN: i32 = 0xff0d;
 const TAB: i32 = 0xff09;
 
+/// Editing highlighted text by voice needs the X selection that xclip reads.
+pub const CAN_EDIT_SELECTION: bool = true;
+
 type Dict = HashMap<String, OwnedVariant>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

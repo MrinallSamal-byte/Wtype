@@ -1,6 +1,6 @@
 //! Delivery through a keyboard tool, with stand-ins for xdotool and xclip.
 //! One test only: it changes this process's environment.
-#![cfg(feature = "desktop")]
+#![cfg(all(feature = "desktop", target_os = "linux"))]
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 use wtype_voice::typer::{Method, State, Tool, Typer};

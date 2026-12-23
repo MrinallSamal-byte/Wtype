@@ -1,4 +1,4 @@
-#![cfg(feature = "desktop")]
+#![cfg(all(feature = "desktop", target_os = "linux"))]
 //! Synthetic AT-SPI server in a separate process on a private, non-activating bus.
 use std::{
     collections::HashMap,

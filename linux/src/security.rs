@@ -10,19 +10,34 @@ impl crate::credentials::Store for DesktopStore {
         delete(endpoint)
     }
 }
-// Explicit Secret Service backend; never silently use a plaintext file or kernel keyring.
+/// The system's own key store, never a plaintext file.
+#[cfg(target_os = "linux")]
+fn store() -> Result<std::sync::Arc<impl CredentialStoreApi>> {
+    // Connect only during explicit credential work, and bound bus
+    // authentication independently of the interface.
+    secret_store::Store::new_with_configuration(&HashMap::from([("connect-timeout", "10")]))
+        .map_err(|_| Error::Secret)
+}
+#[cfg(windows)]
+fn store() -> Result<std::sync::Arc<impl CredentialStoreApi>> {
+    windows_keys::Store::new().map_err(|_| Error::Secret)
+}
+#[cfg(target_os = "macos")]
+fn store() -> Result<std::sync::Arc<impl CredentialStoreApi>> {
+    apple_keys::keychain::Store::new().map_err(|_| Error::Secret)
+}
 fn entry(endpoint: &str) -> Result<keyring::Entry> {
-    // Keep the previous service/username/target attributes. Connect only during
-    // explicit credential work, and bound bus authentication independently of UI.
-    let store =
-        secret_store::Store::new_with_configuration(&HashMap::from([("connect-timeout", "10")]))
-            .map_err(|_| Error::Secret)?;
-    store
+    // Linux keeps the attributes keys were first saved with.
+    #[cfg(target_os = "linux")]
+    let modifiers = Some(HashMap::from([("target", "default")]));
+    #[cfg(not(target_os = "linux"))]
+    let modifiers: Option<HashMap<&str, &str>> = None;
+    store()?
         .build(
             // The name keys were first saved under; changing it would lose them.
             "so.notype.linux",
             endpoint,
-            Some(&HashMap::from([("target", "default")])),
+            modifiers.as_ref(),
         )
         .map_err(|_| Error::Secret)
 }

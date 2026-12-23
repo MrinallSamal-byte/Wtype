@@ -1,4 +1,4 @@
-#![cfg(feature = "desktop")]
+#![cfg(all(feature = "desktop", target_os = "linux"))]
 //! Keyboard delivery against a synthetic RemoteDesktop portal on a private bus:
 //! `WTYPE_PORTAL_TEST=1 dbus-run-session --config-file=tests/session-bus.conf \
 //!  -- cargo test --test typer -- --ignored`

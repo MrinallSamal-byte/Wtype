@@ -627,28 +627,32 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     let shortcut_status = styled("Global shortcuts are off.", &["small", "soft"]);
     settings.append(&shortcut_status);
 
-    section(&settings, "MORE KEYS");
-    settings.append(&styled(
+    // These rely on desktop features only Linux has so far.
+    let extra = column(12);
+    extra.set_visible(cfg!(target_os = "linux"));
+    settings.append(&extra);
+    section(&extra, "MORE KEYS");
+    extra.append(&styled(
         "Add these in your desktop’s Settings › Keyboard › Custom Shortcuts, with any keys you like.",
         &["small", "soft"],
     ));
     let copy_edit_command = stamp("Copy command");
     setting(
-        &settings,
+        &extra,
         "Edit highlighted text by voice",
         "Highlight text, press the key, say the change, press it again.",
         &copy_edit_command,
     );
     let copy_paste_command = stamp("Copy command");
     setting(
-        &settings,
+        &extra,
         "Paste last dictation",
         "For when the words went to the wrong place.",
         &copy_paste_command,
     );
     let use_ollama = stamp("Use Ollama");
     setting(
-        &settings,
+        &extra,
         "Model for voice editing",
         "Editing needs a text model. Ollama runs one on this computer; or set your own provider under Advanced.",
         &use_ollama,
@@ -676,6 +680,14 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     );
     let tray_status = styled("", &["small", "soft"]);
     settings.append(&tray_status);
+    if !cfg!(target_os = "linux") {
+        for control in [&floating_bar, &background, &autostart] {
+            if let Some(line) = control.parent() {
+                line.set_visible(false);
+            }
+        }
+        tray_status.set_visible(false);
+    }
 
     let advanced = gtk::Expander::new(Some("Advanced"));
     advanced.set_margin_top(14);
@@ -708,6 +720,9 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         "A fallback when typing is not allowed. Reads the focused field locally.",
         config.automatic_insertion,
     );
+    if let Some(line) = accessibility.parent() {
+        line.set_visible(cfg!(target_os = "linux"));
+    }
     let hold = entry(&more, "Preferred hold shortcut", &config.hold_shortcut);
     let toggle = entry(
         &more,
