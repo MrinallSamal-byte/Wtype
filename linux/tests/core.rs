@@ -588,7 +588,8 @@ fn the_last_ten_seconds_of_quiet_are_counted_down() {
 fn a_steady_room_noise_does_not_hold_the_microphone_open() {
     let mut quiet = wtype_voice::recording::Quiet::default();
     let ended = listen(&mut quiet, 0..120, false, |_| 0.02);
-    assert!(ended.is_some_and(|(at, _)| at < 90), "{ended:?}");
+    // Noise is not speech, so there is nothing to type.
+    assert_eq!(ended, Some((30, false)));
 }
 
 #[test]

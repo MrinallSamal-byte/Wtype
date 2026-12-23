@@ -110,19 +110,12 @@ impl Hearing {
 
 /// Notices a hands-free recording that has been left running, so the microphone
 /// does not stay open after the speaker has moved on.
+#[derive(Default)]
 pub struct Quiet {
-    noise: f32,
+    /// The room's level, unknown until the first sound arrives.
+    noise: Option<f32>,
     heard: bool,
     since: std::time::Duration,
-}
-impl Default for Quiet {
-    fn default() -> Self {
-        Self {
-            noise: 0.003,
-            heard: false,
-            since: std::time::Duration::ZERO,
-        }
-    }
 }
 impl Quiet {
     pub const LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -137,13 +130,19 @@ impl Quiet {
     /// returns whether anything was heard. A held talk key is never quiet.
     pub fn update(&mut self, elapsed: std::time::Duration, level: f32, held: bool) -> Option<bool> {
         // Follow the room, so a fan or hum does not count as speech.
-        self.noise = if level < self.noise {
-            0.7 * self.noise + 0.3 * level
-        } else {
-            self.noise * 1.001
-        }
-        .clamp(0.0005, 0.03);
-        let sound = level >= (self.noise * 3.0).max(Hearing::FLOOR);
+        // It starts at whatever the room sounds like, not at silence.
+        let previous = self.noise.or((level > 0.0).then_some(level));
+        self.noise = previous.map(|noise| {
+            if level < noise {
+                0.7 * noise + 0.3 * level
+            } else {
+                noise * 1.001
+            }
+            .clamp(0.0005, 0.03)
+        });
+        let sound = self
+            .noise
+            .is_some_and(|noise| level >= (noise * 3.0).max(Hearing::FLOOR));
         self.heard |= sound;
         if sound || held {
             self.since = elapsed;
