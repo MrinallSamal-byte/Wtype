@@ -626,3 +626,47 @@ fn the_old_long_shortcut_defaults_become_two_key_ones() {
     assert_eq!(loaded.hold_shortcut, "CTRL+ALT+d");
     assert_eq!(loaded.toggle_shortcut, "CTRL+ALT+SHIFT+space");
 }
+
+#[test]
+fn a_recorded_shortcut_needs_a_modifier_or_a_function_key() {
+    use wtype_voice::shortcuts::recorded;
+    let keys = |ctrl, alt, shift, logo, key| recorded(ctrl, alt, shift, logo, key);
+    assert_eq!(
+        keys(true, false, false, false, "space").unwrap(),
+        "CTRL+space"
+    );
+    assert_eq!(keys(false, false, false, true, "Z").unwrap(), "LOGO+z");
+    assert_eq!(
+        keys(true, true, true, false, "d").unwrap(),
+        "CTRL+ALT+SHIFT+d"
+    );
+    assert_eq!(keys(false, false, false, false, "F8").unwrap(), "F8");
+    // These would take ordinary typing away from every other app.
+    assert_eq!(keys(false, false, false, false, "a"), None);
+    assert_eq!(keys(false, false, true, false, "A"), None);
+    // A modifier on its own is not a shortcut.
+    assert_eq!(keys(true, false, false, false, "Control_L"), None);
+}
+
+#[test]
+fn each_action_needs_its_own_shortcut_and_unused_ones_are_not_saved() {
+    use wtype_voice::config::Config;
+    let mut config = Config::default();
+    assert!(config.extra_shortcuts().is_empty());
+    assert!(!serde_json::to_string(&config)
+        .unwrap()
+        .contains("paste_shortcut"));
+    config.paste_shortcut = "CTRL+ALT+v".into();
+    config.validate().unwrap();
+    assert_eq!(config.extra_shortcuts().len(), 1);
+    config.cancel_shortcut = "ctrl+alt+V".into();
+    assert!(config.validate().is_err());
+    config.cancel_shortcut = config.hold_shortcut.clone();
+    assert!(config.validate().is_err());
+}
+
+#[test]
+fn recorded_shortcuts_are_shown_as_printed_on_the_keys() {
+    use wtype_voice::shortcuts::key_names;
+    assert_eq!(key_names("CTRL+ALT+SHIFT+k"), ["Ctrl", "Alt", "Shift", "K"]);
+}

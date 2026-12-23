@@ -1,5 +1,6 @@
 use crate::{
     polish::{Snippet, Style},
+    shortcuts::Extra,
     Error, Result,
 };
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,14 @@ pub struct Config {
     pub save_history: bool,
     pub hold_shortcut: String,
     pub toggle_shortcut: String,
+    /// Optional shortcuts; empty means none. Left out of the file when unused,
+    /// so an older Wtype can still read it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub paste_shortcut: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cancel_shortcut: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub edit_shortcut: String,
     pub setup_complete: bool,
     pub run_in_background: bool,
     pub recording_popup: bool,
@@ -68,6 +77,9 @@ impl Default for Config {
             save_history: false,
             hold_shortcut: HOLD_SHORTCUT.into(),
             toggle_shortcut: TOGGLE_SHORTCUT.into(),
+            paste_shortcut: String::new(),
+            cancel_shortcut: String::new(),
+            edit_shortcut: String::new(),
             setup_complete: false,
             run_in_background: RUN_IN_BACKGROUND,
             recording_popup: true,
@@ -104,6 +116,22 @@ const TOGGLE_SHORTCUT: &str = "ALT+z";
 const RUN_IN_BACKGROUND: bool = cfg!(target_os = "linux");
 
 impl Config {
+    /// The optional shortcuts that have been set.
+    pub fn extra_shortcuts(&self) -> Vec<(Extra, String)> {
+        Extra::ALL
+            .into_iter()
+            .filter_map(|extra| {
+                let keys = match extra {
+                    Extra::PasteLast => &self.paste_shortcut,
+                    Extra::Cancel => &self.cancel_shortcut,
+                    // Voice editing is only on Linux.
+                    Extra::EditSelection if cfg!(target_os = "linux") => &self.edit_shortcut,
+                    Extra::EditSelection => return None,
+                };
+                (!keys.is_empty()).then(|| (extra, keys.clone()))
+            })
+            .collect()
+    }
     /// Settings saved with the old three- and four-key defaults move to the
     /// short ones. Keys the person chose themselves are left alone.
     fn adopt_short_shortcuts(&mut self) {
@@ -171,18 +199,24 @@ impl Config {
                 "Vocabulary allows up to 500 terms of 200 bytes, one per line.",
             ));
         }
-        if self.hold_shortcut.is_empty()
-            || self.toggle_shortcut.is_empty()
-            || self.hold_shortcut == self.toggle_shortcut
-            || self.hold_shortcut.len() > 100
-            || self.toggle_shortcut.len() > 100
-            || self.hold_shortcut.chars().any(char::is_control)
-            || self.toggle_shortcut.chars().any(char::is_control)
-            || self.hold_shortcut.trim().is_empty()
-            || self.toggle_shortcut.trim().is_empty()
-        {
+        let required = [&self.hold_shortcut, &self.toggle_shortcut];
+        let extras = [
+            &self.paste_shortcut,
+            &self.cancel_shortcut,
+            &self.edit_shortcut,
+        ];
+        let used: Vec<&String> = required
+            .into_iter()
+            .chain(extras.into_iter().filter(|s| !s.is_empty()))
+            .collect();
+        if used.iter().enumerate().any(|(i, keys)| {
+            keys.trim().is_empty()
+                || keys.len() > 100
+                || keys.chars().any(char::is_control)
+                || used[..i].iter().any(|k| k.eq_ignore_ascii_case(keys))
+        }) {
             return Err(Error::Invalid(
-                "Choose two different shortcut combinations.",
+                "Choose a different shortcut combination for each action.",
             ));
         }
         Ok(())

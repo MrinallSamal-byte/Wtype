@@ -1,7 +1,7 @@
 //! Global shortcuts on Windows and macOS, with the interface of the Linux
 //! portal module. Both systems deliver hot keys to the thread that runs the
 //! window, so registration and listening happen there.
-use crate::shortcuts::Event;
+use crate::shortcuts::{Event, Extra};
 use global_hotkey::{hotkey::HotKey, GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use gtk::glib;
 use std::{
@@ -47,7 +47,7 @@ impl Stage {
 
 struct Registration {
     manager: GlobalHotKeyManager,
-    keys: [HotKey; 2],
+    keys: Vec<HotKey>,
 }
 impl Drop for Registration {
     fn drop(&mut self) {
@@ -61,7 +61,26 @@ thread_local! {
 
 /// "CTRL+space" and "LOGO+z", as the settings write them.
 fn parse(trigger: &str) -> Option<HotKey> {
-    trigger.replace("LOGO", "SUPER").parse().ok()
+    trigger
+        .split('+')
+        .map(|key| match key {
+            "LOGO" => "SUPER",
+            "grave" => "Backquote",
+            "apostrophe" => "Quote",
+            "Return" => "Enter",
+            "BackSpace" => "Backspace",
+            "Prior" => "PageUp",
+            "Next" => "PageDown",
+            "Up" => "ArrowUp",
+            "Down" => "ArrowDown",
+            "Left" => "ArrowLeft",
+            "Right" => "ArrowRight",
+            other => other,
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+        .parse()
+        .ok()
 }
 /// The same keys as they are printed on this system's keyboard.
 fn label(trigger: &str) -> String {
@@ -84,14 +103,22 @@ fn label(trigger: &str) -> String {
         .join("+")
 }
 
-fn register(hold: &str, toggle: &str) -> Result<[HotKey; 2], Failure> {
-    let keys = [
-        parse(hold).ok_or(Failure::Binding)?,
-        parse(toggle).ok_or(Failure::Binding)?,
-    ];
+/// Hold first, then hands-free, then the extras in the order given.
+fn register(triggers: &[&str]) -> Result<Vec<HotKey>, Failure> {
+    let keys = triggers
+        .iter()
+        .map(|trigger| parse(trigger).ok_or(Failure::Binding))
+        .collect::<Result<Vec<_>, _>>()?;
     let manager = GlobalHotKeyManager::new().map_err(|_| Failure::Unavailable)?;
-    manager.register_all(&keys).map_err(|_| Failure::Binding)?;
-    CURRENT.with(|current| *current.borrow_mut() = Some(Registration { manager, keys }));
+    let registration = Registration {
+        manager,
+        keys: keys.clone(),
+    };
+    registration
+        .manager
+        .register_all(&keys)
+        .map_err(|_| Failure::Binding)?;
+    CURRENT.with(|current| *current.borrow_mut() = Some(registration));
     Ok(keys)
 }
 
@@ -100,6 +127,7 @@ fn register(hold: &str, toggle: &str) -> Result<[HotKey; 2], Failure> {
 pub fn start(
     hold: String,
     toggle: String,
+    extras: Vec<(Extra, String)>,
     notify: impl Fn(Notice) + Send + 'static,
 ) -> oneshot::Sender<()> {
     let (stop, mut cancel) = oneshot::channel::<()>();
@@ -109,7 +137,9 @@ pub fn start(
         g.set(g.get() + 1);
         g.get()
     });
-    let [hold_key, toggle_key] = match register(&hold, &toggle) {
+    let mut triggers = vec![hold.as_str(), toggle.as_str()];
+    triggers.extend(extras.iter().map(|(_, keys)| keys.as_str()));
+    let keys = match register(&triggers) {
         Ok(keys) => keys,
         Err(failure) => {
             notify(Notice::Unavailable(failure));
@@ -130,20 +160,27 @@ pub fn start(
         }
         while let Ok(event) = GlobalHotKeyEvent::receiver().try_recv() {
             let pressed = event.state == HotKeyState::Pressed;
-            let event = if event.id == hold_key.id() {
+            let event = if event.id == keys[0].id() {
                 if pressed {
                     Event::HoldDown
                 } else {
                     Event::HoldUp
                 }
-            } else if event.id == toggle_key.id() {
+            } else if event.id == keys[1].id() {
                 if pressed {
                     Event::ToggleDown
                 } else {
                     Event::ToggleUp
                 }
             } else {
-                continue;
+                let extra = keys[2..]
+                    .iter()
+                    .position(|key| key.id() == event.id)
+                    .map(|i| extras[i].0);
+                match extra {
+                    Some(extra) if pressed => Event::Pressed(extra),
+                    _ => continue,
+                }
             };
             notify(Notice::Event(event));
         }
@@ -162,5 +199,40 @@ mod tests {
         let toggle = parse(&config.toggle_shortcut).expect("hands-free shortcut");
         assert_ne!(hold.id(), toggle.id());
         assert!(label(&config.hold_shortcut).contains('+'));
+    }
+    #[test]
+    fn every_recorded_key_name_is_understood() {
+        for key in [
+            "a",
+            "7",
+            "F9",
+            "space",
+            "Return",
+            "Tab",
+            "BackSpace",
+            "Delete",
+            "Insert",
+            "Home",
+            "End",
+            "Prior",
+            "Next",
+            "Left",
+            "Right",
+            "Up",
+            "Down",
+            "grave",
+            "minus",
+            "equal",
+            "comma",
+            "period",
+            "slash",
+            "semicolon",
+            "apostrophe",
+            "bracketleft",
+            "bracketright",
+        ] {
+            let trigger = crate::shortcuts::recorded(true, false, false, false, key).unwrap();
+            assert!(parse(&trigger).is_some(), "{trigger}");
+        }
     }
 }
