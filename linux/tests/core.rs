@@ -1,5 +1,7 @@
 use serde_json::json;
-use std::{cell::Cell, os::unix::fs::PermissionsExt};
+use std::cell::Cell;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use wtype_voice::{
     config::{endpoint, vocabulary, Config},
     history::History,
@@ -12,7 +14,9 @@ use wtype_voice::{
 #[test]
 fn desktop_preferences_migrate_without_enabling_accessibility() {
     let c: Config = serde_json::from_str(r#"{"schema":1,"setup_complete":true}"#).unwrap();
-    assert!(c.run_in_background && c.recording_popup);
+    // Only Linux has a tray to come back through, so only it keeps running.
+    assert_eq!(c.run_in_background, cfg!(target_os = "linux"));
+    assert!(c.recording_popup);
     assert!(!c.automatic_insertion);
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("wtype-voice/settings.json");
@@ -57,18 +61,12 @@ fn settings_roundtrip_private_and_no_keys() {
     c.save(&path).unwrap();
     let loaded = Config::load(&path).unwrap();
     assert_eq!(loaded.vocabulary, ["Rust", "Linux"]);
-    assert_eq!(
-        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-    assert_eq!(
-        std::fs::metadata(path.parent().unwrap())
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777,
-        0o700
-    );
+    #[cfg(unix)]
+    {
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(path.parent().unwrap()), 0o700);
+    }
     assert!(!std::fs::read_to_string(path).unwrap().contains("api_key"));
 }
 #[test]
@@ -604,6 +602,8 @@ fn a_held_talk_key_is_never_ended_for_quiet() {
     );
 }
 
+// Only Linux ever saved the old defaults.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_old_long_shortcut_defaults_become_two_key_ones() {
     use std::os::unix::fs::PermissionsExt;
@@ -627,4 +627,48 @@ fn the_old_long_shortcut_defaults_become_two_key_ones() {
     let loaded = Config::load(&path).unwrap();
     assert_eq!(loaded.hold_shortcut, "CTRL+ALT+d");
     assert_eq!(loaded.toggle_shortcut, "CTRL+ALT+SHIFT+space");
+}
+
+#[test]
+fn a_recorded_shortcut_needs_a_modifier_or_a_function_key() {
+    use wtype_voice::shortcuts::recorded;
+    let keys = |ctrl, alt, shift, logo, key| recorded(ctrl, alt, shift, logo, key);
+    assert_eq!(
+        keys(true, false, false, false, "space").unwrap(),
+        "CTRL+space"
+    );
+    assert_eq!(keys(false, false, false, true, "Z").unwrap(), "LOGO+z");
+    assert_eq!(
+        keys(true, true, true, false, "d").unwrap(),
+        "CTRL+ALT+SHIFT+d"
+    );
+    assert_eq!(keys(false, false, false, false, "F8").unwrap(), "F8");
+    // These would take ordinary typing away from every other app.
+    assert_eq!(keys(false, false, false, false, "a"), None);
+    assert_eq!(keys(false, false, true, false, "A"), None);
+    // A modifier on its own is not a shortcut.
+    assert_eq!(keys(true, false, false, false, "Control_L"), None);
+}
+
+#[test]
+fn each_action_needs_its_own_shortcut_and_unused_ones_are_not_saved() {
+    use wtype_voice::config::Config;
+    let mut config = Config::default();
+    assert!(config.extra_shortcuts().is_empty());
+    assert!(!serde_json::to_string(&config)
+        .unwrap()
+        .contains("paste_shortcut"));
+    config.paste_shortcut = "CTRL+ALT+v".into();
+    config.validate().unwrap();
+    assert_eq!(config.extra_shortcuts().len(), 1);
+    config.cancel_shortcut = "ctrl+alt+V".into();
+    assert!(config.validate().is_err());
+    config.cancel_shortcut = config.hold_shortcut.clone();
+    assert!(config.validate().is_err());
+}
+
+#[test]
+fn recorded_shortcuts_are_shown_as_printed_on_the_keys() {
+    use wtype_voice::shortcuts::key_names;
+    assert_eq!(key_names("CTRL+ALT+SHIFT+k"), ["Ctrl", "Alt", "Shift", "K"]);
 }

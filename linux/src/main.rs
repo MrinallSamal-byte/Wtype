@@ -1,3 +1,6 @@
+// A window program on Windows, with no console behind it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod overlay;
 mod ui;
 use gtk::prelude::*;

@@ -31,7 +31,7 @@ use wtype_voice::{
     provider::{self, HttpProvider},
     recording::{Hearing, Lifecycle, Phase, Quiet, Watchdog},
     security,
-    shortcuts::{key_names, Action, Event, Session},
+    shortcuts::{key_names, Action, Event, Extra, Session},
     stats::Stats,
     tray,
     typer::{self, Method, Tool, Typer},
@@ -1081,6 +1081,9 @@ impl App {
             Phase::Idle => {}
             _ => return,
         }
+        if !typer::CAN_EDIT_SELECTION {
+            return self.status("Editing by voice is only available on Linux for now.");
+        }
         if !typer::installed("xclip") {
             self.status("Install xclip to edit highlighted text.");
             return self.bar(Command::Error {
@@ -1888,6 +1891,7 @@ impl App {
         s.portal_stop = Some(portal::start(
             s.config.hold_shortcut.clone(),
             s.config.toggle_shortcut.clone(),
+            s.config.extra_shortcuts(),
             move |notice| {
                 let _ = tx.send(Message::Shortcut(generation, notice));
             },
@@ -1948,6 +1952,13 @@ impl App {
     }
 
     fn shortcut_event(&self, event: Event) {
+        if let Event::Pressed(extra) = event {
+            return match extra {
+                Extra::PasteLast => self.paste_last(),
+                Extra::Cancel => self.cancel("Recording cancelled."),
+                Extra::EditSelection => self.edit_selection(),
+            };
+        }
         let (action, phase, latched) = {
             let mut s = self.state.borrow_mut();
             let phase = s.lifecycle.phase;
@@ -2014,6 +2025,9 @@ impl App {
         config.vocabulary = vocabulary(&views::contents(&ui.words));
         config.hold_shortcut = ui.hold.text().trim().into();
         config.toggle_shortcut = ui.toggle.text().trim().into();
+        config.paste_shortcut = ui.paste_key.text().trim().into();
+        config.cancel_shortcut = ui.cancel_key.text().trim().into();
+        config.edit_shortcut = ui.edit_key.text().trim().into();
         config
     }
 
@@ -2037,6 +2051,13 @@ impl App {
 
     /// Make a saved configuration take effect.
     fn apply(&self, config: Config) {
+        let new_keys = {
+            let s = self.state.borrow();
+            s.portal_stop.is_some()
+                && (config.hold_shortcut != s.config.hold_shortcut
+                    || config.toggle_shortcut != s.config.toggle_shortcut
+                    || config.extra_shortcuts() != s.config.extra_shortcuts())
+        };
         {
             let mut s = self.state.borrow_mut();
             // Changing where or how speech is recognised wakes a resting model.
@@ -2060,6 +2081,12 @@ impl App {
                 self.app.withdraw_notification("dictation");
             }
             s.config = config;
+        }
+        if new_keys {
+            // Register again, so the new keys work at once.
+            self.state.borrow_mut().portal_stop.take();
+            self.lost_shortcuts("Recording cancelled because the shortcuts changed.");
+            self.start_shortcuts();
         }
         let keep = self.state.borrow().config.run_in_background;
         let held = self.background.borrow().is_some();
@@ -2222,6 +2249,9 @@ impl App {
             model_dir.connect_changed,
             hold.connect_changed,
             toggle.connect_changed,
+            paste_key.connect_changed,
+            cancel_key.connect_changed,
+            edit_key.connect_changed,
             fillers.connect_active_notify,
             commands.connect_active_notify,
             floating_bar.connect_active_notify,

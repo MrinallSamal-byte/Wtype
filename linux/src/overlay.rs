@@ -58,6 +58,10 @@ impl Bar {
         }
     }
     fn spawn(&mut self) -> Option<()> {
+        // The slip needs an X display; Windows and macOS do not have it yet.
+        if !cfg!(target_os = "linux") {
+            return None;
+        }
         std::env::var_os("DISPLAY")?;
         // /proc/self/exe stays valid even if the binary is rebuilt underneath us.
         let mut child = std::process::Command::new("/proc/self/exe")
@@ -735,6 +739,12 @@ pub fn snapshot(path: &str) -> bool {
 // ---------------------------------------------------------------------------
 // Child process
 
+#[cfg(not(target_os = "linux"))]
+fn override_redirect(_surface: &gdk::Surface, _monitor: &gdk::Rectangle) -> Option<()> {
+    None
+}
+
+#[cfg(target_os = "linux")]
 fn override_redirect(surface: &gdk::Surface, monitor: &gdk::Rectangle) -> Option<()> {
     use x11rb::{
         connection::Connection,

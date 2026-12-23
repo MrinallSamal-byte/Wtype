@@ -1,4 +1,4 @@
-#![cfg(feature = "desktop")]
+#![cfg(all(feature = "desktop", target_os = "linux"))]
 //! Private Weston/Xvfb + real AT-SPI + a separate GTK process. No microphone/API.
 use gtk::{glib, prelude::*};
 use std::{

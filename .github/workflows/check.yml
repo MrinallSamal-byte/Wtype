@@ -40,3 +40,82 @@ jobs:
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
+
+  # Each of these runs the public install command's script on a clean machine,
+  # building this commit, without the 670 MB speech model.
+  install-linux:
+    name: Install on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run get.sh
+        run: WTYPE_SOURCE="$PWD" WTYPE_SKIP_MODEL=1 sh get.sh
+
+      - name: Check the installed program starts
+        run: WTYPE_BAR_SNAPSHOT="$RUNNER_TEMP/slip.png" "$HOME/.local/bin/wtype-voice"
+
+  install-macos:
+    name: Install on macOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run get-mac.sh
+        run: WTYPE_SOURCE="$PWD" WTYPE_SKIP_MODEL=1 sh get-mac.sh
+
+      - name: Lint and test
+        working-directory: linux
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Check the installed app opens and stays open
+        run: |
+          "$HOME/Applications/Wtype.app/Contents/MacOS/wtype-voice" &
+          app=$!
+          sleep 20
+          kill -0 "$app"
+          kill "$app"
+
+  install-windows:
+    name: Install on Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run get.ps1
+        shell: pwsh
+        env:
+          WTYPE_SKIP_MODEL: "1"
+        run: |
+          $env:WTYPE_SOURCE = $env:GITHUB_WORKSPACE
+          ./get.ps1
+
+      - name: Test
+        shell: pwsh
+        run: |
+          $env:MSYSTEM = 'UCRT64'
+          $env:CHERE_INVOKING = '1'
+          & C:\msys64\usr\bin\bash.exe -lc 'cd linux && cargo test --locked'
+          exit $LASTEXITCODE
+
+      - name: Check the installed app opens and stays open
+        shell: pwsh
+        run: |
+          $app = Start-Process C:\msys64\ucrt64\bin\wtype-voice.exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "Wtype closed with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id

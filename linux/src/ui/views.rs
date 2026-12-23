@@ -2,11 +2,11 @@
 
 use super::{
     carriage::Carriage,
-    keys::Keycaps,
+    keys::{recorder, Keycaps},
     paper::{self, Page},
 };
 use gtk::{prelude::*, Orientation};
-use wtype_voice::{config::Config, polish::Style};
+use wtype_voice::{config::Config, polish::Style, shortcuts::key_names};
 
 pub const ENGINES: [&str; 2] = ["local", "cloud"];
 pub const DELIVERIES: [&str; 3] = ["paste", "type", "copy"];
@@ -157,6 +157,48 @@ fn choice(
     setting(parent, title, detail, &d);
     d
 }
+/// A shortcut's keys, a button to record new ones and, for an optional one, a
+/// button to remove it. The keys are only ever written by those buttons.
+fn shortcut(parent: &gtk::Box, title: &str, value: &str, optional: bool) -> gtk::Entry {
+    let line = row(8);
+    let name = styled(title, &["heading"]);
+    name.set_hexpand(true);
+    line.append(&name);
+    // The entry holds the setting; the label shows it as printed on the keys.
+    let keys = gtk::Entry::new();
+    let shown = gtk::Label::new(None);
+    shown.add_css_class("legend");
+    shown.add_css_class("chosen");
+    let show = {
+        let shown = shown.clone();
+        move |keys: &gtk::Entry| {
+            let names = key_names(&keys.text());
+            shown.set_text(&if names.is_empty() {
+                "Not set".into()
+            } else {
+                names.join(" + ")
+            });
+        }
+    };
+    keys.connect_changed(show.clone());
+    keys.set_text(value);
+    show(&keys);
+    line.append(&shown);
+    line.append(&recorder(&keys));
+    let clear = stamp("Clear");
+    clear.connect_clicked({
+        let keys = keys.clone();
+        move |_| keys.set_text("")
+    });
+    // Kept in place when it does not apply, so the rows stay aligned.
+    if !optional {
+        clear.set_opacity(0.0);
+        clear.set_sensitive(false);
+    }
+    line.append(&clear);
+    parent.append(&line);
+    keys
+}
 fn section(parent: &gtk::Box, title: &str) {
     parent.append(&styled(title, &["section"]));
 }
@@ -277,6 +319,9 @@ pub struct Ui {
     pub shortcut_button: gtk::Button,
     pub hold: gtk::Entry,
     pub toggle: gtk::Entry,
+    pub paste_key: gtk::Entry,
+    pub cancel_key: gtk::Entry,
+    pub edit_key: gtk::Entry,
     pub shortcut_status: gtk::Label,
     pub copy_edit_command: gtk::Button,
     pub copy_paste_command: gtk::Button,
@@ -627,28 +672,70 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     let shortcut_status = styled("Global shortcuts are off.", &["small", "soft"]);
     settings.append(&shortcut_status);
 
-    section(&settings, "MORE KEYS");
+    section(&settings, "SHORTCUTS");
     settings.append(&styled(
+        "Press Record, then the keys you want. Use Ctrl, Alt, Shift or Super with a key, or an F key.",
+        &["small", "soft"],
+    ));
+    let hold = shortcut(&settings, "Hold to talk", &config.hold_shortcut, false);
+    let toggle = shortcut(
+        &settings,
+        "Start or stop hands-free",
+        &config.toggle_shortcut,
+        false,
+    );
+    let paste_key = shortcut(
+        &settings,
+        "Paste last dictation",
+        &config.paste_shortcut,
+        true,
+    );
+    let cancel_key = shortcut(&settings, "Cancel dictation", &config.cancel_shortcut, true);
+    let edit_key = shortcut(
+        &settings,
+        "Edit highlighted text",
+        &config.edit_shortcut,
+        true,
+    );
+    // Voice editing is only on Linux.
+    if !cfg!(target_os = "linux") {
+        if let Some(line) = settings.last_child() {
+            line.set_visible(false);
+        }
+    }
+    if cfg!(target_os = "linux") {
+        settings.append(&styled(
+            "Your desktop asks you to approve new keys, and may keep an earlier choice; change that in its keyboard settings.",
+            &["small", "soft"],
+        ));
+    }
+
+    // These rely on desktop features only Linux has so far.
+    let extra = column(12);
+    extra.set_visible(cfg!(target_os = "linux"));
+    settings.append(&extra);
+    section(&extra, "MORE KEYS");
+    extra.append(&styled(
         "Add these in your desktop’s Settings › Keyboard › Custom Shortcuts, with any keys you like.",
         &["small", "soft"],
     ));
     let copy_edit_command = stamp("Copy command");
     setting(
-        &settings,
+        &extra,
         "Edit highlighted text by voice",
         "Highlight text, press the key, say the change, press it again.",
         &copy_edit_command,
     );
     let copy_paste_command = stamp("Copy command");
     setting(
-        &settings,
+        &extra,
         "Paste last dictation",
         "For when the words went to the wrong place.",
         &copy_paste_command,
     );
     let use_ollama = stamp("Use Ollama");
     setting(
-        &settings,
+        &extra,
         "Model for voice editing",
         "Editing needs a text model. Ollama runs one on this computer; or set your own provider under Advanced.",
         &use_ollama,
@@ -676,6 +763,14 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
     );
     let tray_status = styled("", &["small", "soft"]);
     settings.append(&tray_status);
+    if !cfg!(target_os = "linux") {
+        for control in [&floating_bar, &background, &autostart] {
+            if let Some(line) = control.parent() {
+                line.set_visible(false);
+            }
+        }
+        tray_status.set_visible(false);
+    }
 
     let advanced = gtk::Expander::new(Some("Advanced"));
     advanced.set_margin_top(14);
@@ -708,16 +803,9 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         "A fallback when typing is not allowed. Reads the focused field locally.",
         config.automatic_insertion,
     );
-    let hold = entry(&more, "Preferred hold shortcut", &config.hold_shortcut);
-    let toggle = entry(
-        &more,
-        "Preferred hands-free shortcut",
-        &config.toggle_shortcut,
-    );
-    more.append(&styled(
-        "Your desktop may keep an earlier choice; change it in its keyboard settings. You can also bind “wtype-voice --toggle” to any key.",
-        &["small", "soft"],
-    ));
+    if let Some(line) = accessibility.parent() {
+        line.set_visible(cfg!(target_os = "linux"));
+    }
     section(&more, "CLOUD AND AI POLISH");
     let ai_polish = switch(
         &more,
@@ -843,6 +931,9 @@ pub fn build(app: &gtk::Application, config: &Config) -> Ui {
         shortcut_button,
         hold,
         toggle,
+        paste_key,
+        cancel_key,
+        edit_key,
         shortcut_status,
         copy_edit_command,
         copy_paste_command,
