@@ -4,11 +4,11 @@
 
 # Wtype
 
-**Offline voice typing for Linux.**<br>
+**Offline voice typing for Linux, Windows and macOS.**<br>
 Hold a key, talk, let go, and your words are typed where the cursor is.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-034f46)](LICENSE)
-[![Platform: Linux](https://img.shields.io/badge/platform-Linux-2a2825)](#install)
+[![Platforms: Linux, Windows, macOS](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-2a2825)](#install)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-8d4038)](https://rustup.rs)
 [![Speech: on device](https://img.shields.io/badge/speech-on%20device-6b4429)](#privacy)
 [![Status: early](https://img.shields.io/badge/status-early-f0ae39)](#project-status)
@@ -54,22 +54,27 @@ Hold a key, talk, let go, and your words are typed where the cursor is.
 
 | | |
 | --- | --- |
-| **Live dictation** | Words appear on a floating paper slip while you speak |
+| **Live dictation** | Words appear as you speak, on a floating paper slip on Linux |
 | **25 European languages** | NVIDIA Parakeet TDT 0.6B v3 |
 | **Clean text** | Removes "um", "uh" and stutters; "at 2, actually 3" becomes "at 3" |
 | **Your words** | Dictionary, spoken snippets, three writing styles, and **Fix a word** |
-| **Voice editing** | Change highlighted text with a local Ollama model or your own provider |
+| **Voice editing** | Linux: change highlighted text with a local Ollama model or your own provider |
+| **Your shortcuts** | Record your own keys for talking, hands-free, paste last and cancel |
 | **Recordings** | Drop an audio or video file on the window to transcribe it (needs `ffmpeg`) |
 | **Notes and archive** | A Notes page and a searchable local archive (off until you turn it on) |
 | **Safety nets** | Undo an accidental cancel, paste the last dictation again, muted-mic warning |
 
 ## Install
 
-| System | Supported | How |
+| System | Command runs in | How |
 | --- | --- | --- |
-| **Linux** | Yes | [One command](#linux) |
-| **Windows** | Not yet | [See below](#windows-and-macos) |
-| **macOS** | Not yet | [See below](#windows-and-macos) |
+| **Linux** | A terminal | [Install on Linux](#linux) |
+| **Windows** 10 or 11 | PowerShell | [Install on Windows](#windows) |
+| **macOS** | Terminal, with [Homebrew](https://brew.sh) | [Install on macOS](#macos) |
+
+Each command installs the tools it needs, downloads the speech model (about
+670 MB, once) and builds Wtype on your computer. The model download is pinned to
+a fixed version and checked against SHA-256 checksums. Run it again to update.
 
 ### Linux
 
@@ -79,10 +84,7 @@ curl -fsSL https://raw.githubusercontent.com/MrinallSamal-byte/Wtype/main/get.sh
 
 It works with `apt`, `dnf` and `pacman`. It installs the system packages (it asks
 for your password), installs Rust with rustup if yours is missing or older than
-1.89, downloads the speech model (about 670 MB, once), then builds Wtype for your
-user. The model and ONNX Runtime downloads are pinned to fixed versions and
-checked against SHA-256 checksums. Run it again to update.
-[Read the script](get.sh) first if you like.
+1.89, then builds Wtype for your user. [Read the script](get.sh) first if you like.
 
 Open **Wtype** from your app launcher and follow the getting-started note.
 
@@ -146,40 +148,61 @@ cd Wtype/linux && ./install.sh "$HOME/parakeet"
 
 </details>
 
-### Windows and macOS
+### Windows
 
-Wtype is built for the Linux desktop and has **no Windows or macOS version**, so
-there is no command that installs it there. These related projects are
-**different apps**, made and maintained by other people, with their own features
-and privacy terms:
+In PowerShell:
 
-* **Windows:** the
-  [Notype preview](https://github.com/nishant-Tiwari24/notype/releases) by Nishant
-  Tiwari and contributors. It is unsigned, so Windows may warn before running it.
-* **macOS:** [FreeFlow](https://github.com/zachlatta/freeflow) by Zach Latta. By
-  default it sends your speech to an online provider and needs an API key.
+```powershell
+irm https://raw.githubusercontent.com/MrinallSamal-byte/Wtype/main/get.ps1 | iex
+```
+
+It installs [MSYS2](https://www.msys2.org) with `winget` if you do not have it,
+adds GTK and a compiler there, then builds Wtype and adds it to the Start menu.
+Expect a few gigabytes of disk space and a long first run.
+[Read the script](get.ps1) first if you like.
+
+### macOS
+
+In Terminal, with [Homebrew](https://brew.sh) installed:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrinallSamal-byte/Wtype/main/get-mac.sh | sh
+```
+
+It installs GTK and ONNX Runtime with Homebrew, builds Wtype and puts
+**Wtype.app** in the Applications folder inside your home folder. macOS asks for
+microphone and Accessibility access; after an update you may have to grant them
+again. [Read the script](get-mac.sh) first if you like.
+
+### What differs on Windows and macOS
+
+Dictation, clean-up, spoken commands, notes and the archive work the same. The
+floating slip, tray icon, voice editing and accessibility insertion are Linux
+only for now, and closing the window quits Wtype.
 
 ## Quick start
 
-1. Open **Wtype** from your app launcher.
-2. Click **Allow typing** and approve the desktop dialog.
-3. Click **Set shortcut** and approve the desktop dialog.
-4. Click into any text box, hold **Ctrl+Space**, speak, and let go.
+1. Open **Wtype**.
+2. Allow typing when your system asks.
+3. Click **Set shortcut** and approve any dialog.
+4. Click into any text box, hold the talk key, speak, and let go.
 
 ## Usage
 
 ### Keys
 
-| Keys | Does |
-| --- | --- |
-| **Ctrl+Space** (hold) | Talk; let go to type |
-| **Ctrl+Space** (tap) | Hands-free; tap again to finish |
-| **Super+Z** | Start or finish hands-free |
-| **Esc** | Cancel, with the Wtype window focused |
+| Action | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| Hold to talk (a tap goes hands-free) | Ctrl+Space | Ctrl+Space | Option+Space |
+| Start or finish hands-free | Super+Z | Ctrl+F8 | Option+Z |
+| Cancel, with the Wtype window focused | Esc | Esc | Esc |
 
-Turn the first three on with **Set shortcut** in Settings; your desktop may let
-you choose other keys. While they are on, other apps do not receive them. Add
-these as custom shortcuts in your desktop's keyboard settings if you want them
+Turn the shortcuts on with **Set shortcut** in Settings. To change them, open
+**Settings → Shortcuts**, press **Record** and then the keys you want; you can
+also give paste last dictation and cancel their own keys. While shortcuts are on,
+other apps do not receive them.
+
+On Linux you can also add custom shortcuts in your desktop's keyboard settings
 (Settings in the app copies each command for you):
 
 | Command | Does |
@@ -247,8 +270,10 @@ into `~/.local/share/wtype-voice/runtime/`.
 <details>
 <summary><b>Text does not appear in other apps</b></summary>
 
-Allow typing in Wtype, and install `xclip`. X11 desktops also need `xdotool`;
-Sway and Hyprland need `wtype`. Or choose **Just copy** in Settings.
+Allow typing in Wtype. On Linux install `xclip`; X11 desktops also need
+`xdotool`, and Sway and Hyprland need `wtype`. On macOS, turn Wtype on under
+System Settings, Privacy & Security, Accessibility. Or choose **Just copy** in
+Settings.
 </details>
 
 ## How it works
@@ -260,12 +285,12 @@ you are still speaking. The text is tidied, then pasted or typed for you. See
 
 ## Project status
 
-Early. Recognition and the window are covered by automated tests and tried with
-synthetic speech, on one machine: Ubuntu 26.04, GNOME, x86_64. The other systems
-above have not been tried, and neither has ARM. The one-line installer has only
-been dry-run with stand-in tools, not on a fresh system. Global shortcuts, typing into
-other apps and reading highlighted text still need testing on real desktops.
-Where a desktop has no global shortcuts, bind `wtype-voice --toggle` to a key.
+Early. On each change, GitHub's machines run the three installers on a clean
+Linux, Windows and macOS system, without the speech model, and check that the
+app builds; the tests run on all three. **Dictating, global shortcuts and typing
+into other apps have not been tried by a person on Windows or macOS**, and still
+need testing on real Linux desktops. ARM is untested. Recognition speed was
+measured on one Ubuntu 26.04 machine.
 
 ## Contributing
 
