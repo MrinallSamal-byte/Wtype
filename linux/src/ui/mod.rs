@@ -29,7 +29,7 @@ use wtype_voice::{
     polish::{self, Snippet},
     portal,
     provider::{self, HttpProvider},
-    recording::{Hearing, Lifecycle, Phase, Watchdog},
+    recording::{Hearing, Lifecycle, Phase, Quiet, Watchdog},
     security,
     shortcuts::{key_names, Action, Event, Session},
     stats::Stats,
@@ -79,6 +79,9 @@ struct State {
     watchdog: Watchdog,
     capture_ready: bool,
     hearing: Hearing,
+    quiet: Quiet,
+    /// Seconds shown on the hands-free countdown.
+    countdown: Option<u8>,
     /// The last text dictated, so it can be pasted again. Never written to disk.
     last: Option<String>,
     /// Audio of a cancelled recording and when it was cancelled.
@@ -321,6 +324,8 @@ pub fn build(app: &gtk::Application, background: bool) {
             watchdog: Watchdog::default(),
             capture_ready: false,
             hearing: Hearing::default(),
+            quiet: Quiet::default(),
+            countdown: None,
             last: None,
             cancelled_audio: None,
             warned_full: false,
@@ -581,6 +586,8 @@ impl App {
             s.watchdog = Watchdog::default();
             s.capture_ready = false;
             s.hearing = Hearing::default();
+            s.quiet = Quiet::default();
+            s.countdown = None;
             s.warned_full = false;
             s.replacing = replacing;
             s.cancelled_audio = None;
@@ -802,7 +809,7 @@ impl App {
     }
 
     fn tick(&self) {
-        let (level, silent, became_ready, fault, full, nearly_full) = {
+        let (level, silent, became_ready, fault, full, nearly_full, left_running, countdown) = {
             let mut s = self.state.borrow_mut();
             if s.lifecycle.phase != Phase::Recording {
                 return;
@@ -829,9 +836,26 @@ impl App {
             let silent = level
                 .filter(|_| s.capture_ready)
                 .and_then(|level| s.hearing.update(elapsed, level));
+            let held = s.shortcuts.holding();
+            let left_running = level
+                .filter(|_| s.capture_ready)
+                .and_then(|level| s.quiet.update(elapsed, level, held));
+            // `Some` only when the number shown has to change.
+            let shown = s.quiet.countdown(elapsed).filter(|_| s.capture_ready);
+            let countdown = (shown != s.countdown).then_some(shown);
+            s.countdown = shown;
             let nearly_full = !s.warned_full && elapsed + LAST_MINUTE >= Duration::from_secs(limit);
             s.warned_full |= nearly_full;
-            (level, silent, became_ready, fault, full, nearly_full)
+            (
+                level,
+                silent,
+                became_ready,
+                fault,
+                full,
+                nearly_full,
+                left_running,
+                countdown,
+            )
         };
         if nearly_full {
             self.status("One minute left. Finish this thought, then carry on in a new one.");
@@ -857,6 +881,17 @@ impl App {
                 text: notice.into(),
             });
         }
+        if let Some(countdown) = countdown {
+            self.bar(Command::Countdown {
+                seconds: countdown.unwrap_or(0),
+            });
+            match countdown {
+                Some(seconds) => self.status(&format!(
+                    "Quiet. Finishing in {seconds} s; speak to carry on."
+                )),
+                None => self.status("Listening. Speak normally."),
+            }
+        }
         if became_ready && self.ui.page.text().is_empty() {
             self.status("Listening. Speak normally.");
         }
@@ -870,8 +905,14 @@ impl App {
                 "Recording stopped.",
                 false,
             );
-        } else if full {
+        } else if full || left_running == Some(true) {
             self.stop_recording();
+        } else if left_running == Some(false) {
+            // Nothing to type, and a model may invent words for silence.
+            self.cancel("Stopped: nothing was heard.");
+            self.bar(Command::Error {
+                message: "Stopped: nothing was heard".into(),
+            });
         }
     }
 
