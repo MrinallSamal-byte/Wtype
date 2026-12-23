@@ -14,7 +14,9 @@ use wtype_voice::{
 #[test]
 fn desktop_preferences_migrate_without_enabling_accessibility() {
     let c: Config = serde_json::from_str(r#"{"schema":1,"setup_complete":true}"#).unwrap();
-    assert!(c.run_in_background && c.recording_popup);
+    // Only Linux has a tray to come back through, so only it keeps running.
+    assert_eq!(c.run_in_background, cfg!(target_os = "linux"));
+    assert!(c.recording_popup);
     assert!(!c.automatic_insertion);
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("wtype-voice/settings.json");
