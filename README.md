@@ -13,11 +13,19 @@ Hold a key, talk, let go, and your words are typed where the cursor is.
 [![Speech: on device](https://img.shields.io/badge/speech-on%20device-6b4429)](#privacy)
 [![Status: early](https://img.shields.io/badge/status-early-f0ae39)](#project-status)
 
-[Install](#install) · [Quick start](#quick-start) · [Usage](#usage) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing)
+[See it](#see-it-in-action) · [Install](#install) · [Quick start](#quick-start) · [Usage](#usage) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing)
 
 <img src="docs/images/wtype-slip.png" width="600" alt="The floating slip while listening, and stamped once the text is typed">
 
 </div>
+
+## See it in action
+
+<p align="center">
+  <img src="docs/images/wtype-demo.gif" width="560" alt="Animated demo: click into a text box, hold Ctrl+Space and speak, let go, and the words are typed; or tap for hands-free, which stops after 30 seconds of quiet">
+</p>
+
+<p align="center"><sub>An animation of the steps with sample text, drawn with the app's floating slip; not a screen recording.</sub></p>
 
 ## Why Wtype
 
@@ -29,6 +37,7 @@ Hold a key, talk, let go, and your words are typed where the cursor is.
 
 ## Contents
 
+- [See it in action](#see-it-in-action)
 - [Features](#features)
 - [Install](#install)
 - [Quick start](#quick-start)
