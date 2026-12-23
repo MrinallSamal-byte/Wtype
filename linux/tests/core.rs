@@ -535,3 +535,96 @@ fn settings_and_notes_move_over_from_the_old_name_once() {
     assert!(!adopt_old_folder(root.path()));
     assert!(old.exists());
 }
+
+/// Feed `Quiet` thirty levels a second between two times in seconds.
+fn listen(
+    quiet: &mut wtype_voice::recording::Quiet,
+    seconds: std::ops::Range<u64>,
+    held: bool,
+    level: impl Fn(u64) -> f32,
+) -> Option<(u64, bool)> {
+    (seconds.start * 30..seconds.end * 30).find_map(|tick| {
+        let elapsed = std::time::Duration::from_millis(tick * 1000 / 30);
+        quiet
+            .update(elapsed, level(tick), held)
+            .map(|heard| (elapsed.as_secs(), heard))
+    })
+}
+
+#[test]
+fn a_forgotten_hands_free_recording_ends_after_quiet() {
+    use wtype_voice::recording::Quiet;
+    // Words with short gaps keep it open well past the limit.
+    let speech = |tick: u64| if tick % 30 < 20 { 0.08 } else { 0.001 };
+    let mut quiet = Quiet::default();
+    assert_eq!(listen(&mut quiet, 0..120, false, speech), None);
+    assert_eq!(
+        listen(&mut quiet, 120..200, false, |_| 0.001),
+        Some((149, true))
+    );
+
+    let mut silent = Quiet::default();
+    assert_eq!(
+        listen(&mut silent, 0..60, false, |_| 0.0),
+        Some((30, false))
+    );
+}
+
+#[test]
+fn the_last_ten_seconds_of_quiet_are_counted_down() {
+    use std::time::Duration as D;
+    let mut quiet = wtype_voice::recording::Quiet::default();
+    quiet.update(D::ZERO, 0.002, false);
+    quiet.update(D::from_secs(5), 0.08, false);
+    assert_eq!(quiet.countdown(D::from_secs(24)), None);
+    assert_eq!(quiet.countdown(D::from_secs(25)), Some(10));
+    assert_eq!(quiet.countdown(D::from_millis(34_500)), Some(1));
+    assert_eq!(quiet.countdown(D::from_secs(35)), None);
+    // Speaking again takes it away.
+    quiet.update(D::from_secs(30), 0.08, false);
+    assert_eq!(quiet.countdown(D::from_secs(31)), None);
+}
+
+#[test]
+fn a_steady_room_noise_does_not_hold_the_microphone_open() {
+    let mut quiet = wtype_voice::recording::Quiet::default();
+    let ended = listen(&mut quiet, 0..120, false, |_| 0.02);
+    // Noise is not speech, so there is nothing to type.
+    assert_eq!(ended, Some((30, false)));
+}
+
+#[test]
+fn a_held_talk_key_is_never_ended_for_quiet() {
+    let mut quiet = wtype_voice::recording::Quiet::default();
+    assert_eq!(listen(&mut quiet, 0..100, true, |_| 0.0), None);
+    // Latching hands-free afterwards starts a full quiet period.
+    assert_eq!(
+        listen(&mut quiet, 100..160, false, |_| 0.0),
+        Some((129, false))
+    );
+}
+
+#[test]
+fn the_old_long_shortcut_defaults_become_two_key_ones() {
+    use std::os::unix::fs::PermissionsExt;
+    use wtype_voice::config::Config;
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let path = folder.path().join("settings.json");
+    let mut config = Config {
+        hold_shortcut: "CTRL+ALT+space".into(),
+        toggle_shortcut: "CTRL+ALT+SHIFT+space".into(),
+        ..Config::default()
+    };
+    config.save(&path).unwrap();
+    let loaded = Config::load(&path).unwrap();
+    assert_eq!(loaded.hold_shortcut, "CTRL+space");
+    assert_eq!(loaded.toggle_shortcut, "LOGO+z");
+
+    // A combination the person picked is theirs to keep.
+    config.hold_shortcut = "CTRL+ALT+d".into();
+    config.save(&path).unwrap();
+    let loaded = Config::load(&path).unwrap();
+    assert_eq!(loaded.hold_shortcut, "CTRL+ALT+d");
+    assert_eq!(loaded.toggle_shortcut, "CTRL+ALT+SHIFT+space");
+}

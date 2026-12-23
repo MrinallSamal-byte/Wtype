@@ -108,6 +108,49 @@ impl Hearing {
     }
 }
 
+/// Notices a hands-free recording that has been left running, so the microphone
+/// does not stay open after the speaker has moved on.
+#[derive(Default)]
+pub struct Quiet {
+    /// The room's level, unknown until the first sound arrives.
+    noise: Option<f32>,
+    heard: bool,
+    since: std::time::Duration,
+}
+impl Quiet {
+    pub const LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+    /// The last stretch of `LIMIT`, when the speaker is told.
+    const WARNING: std::time::Duration = std::time::Duration::from_secs(10);
+    /// Whole seconds left, once the end is near enough to mention.
+    pub fn countdown(&self, elapsed: std::time::Duration) -> Option<u8> {
+        let left = Self::LIMIT.saturating_sub(elapsed.saturating_sub(self.since));
+        (left <= Self::WARNING && !left.is_zero()).then(|| left.as_secs_f64().ceil() as u8)
+    }
+    /// Feed the level a few dozen times a second. After `LIMIT` of quiet it
+    /// returns whether anything was heard. A held talk key is never quiet.
+    pub fn update(&mut self, elapsed: std::time::Duration, level: f32, held: bool) -> Option<bool> {
+        // Follow the room, so a fan or hum does not count as speech.
+        // It starts at whatever the room sounds like, not at silence.
+        let previous = self.noise.or((level > 0.0).then_some(level));
+        self.noise = previous.map(|noise| {
+            if level < noise {
+                0.7 * noise + 0.3 * level
+            } else {
+                noise * 1.001
+            }
+            .clamp(0.0005, 0.03)
+        });
+        let sound = self
+            .noise
+            .is_some_and(|noise| level >= (noise * 3.0).max(Hearing::FLOOR));
+        self.heard |= sound;
+        if sound || held {
+            self.since = elapsed;
+        }
+        (elapsed.saturating_sub(self.since) >= Self::LIMIT).then_some(self.heard)
+    }
+}
+
 /// A backend that stops delivering frames must not leave recording active forever.
 #[derive(Default)]
 pub struct Watchdog {

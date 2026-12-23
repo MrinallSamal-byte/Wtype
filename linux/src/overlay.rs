@@ -32,6 +32,10 @@ pub enum Command {
     Notice {
         text: String,
     },
+    /// Hands-free is about to finish for quiet; zero takes the countdown away.
+    Countdown {
+        seconds: u8,
+    },
     Done {
         message: String,
     },
@@ -173,6 +177,10 @@ struct Scene {
     typed: f64,
     /// `text` is a warning rather than the speaker's words.
     warning: bool,
+    /// When hands-free will finish for quiet.
+    closing: Option<f64>,
+    /// The desktop asks for reduced motion.
+    still: bool,
 }
 impl Default for Scene {
     fn default() -> Self {
@@ -195,6 +203,8 @@ impl Default for Scene {
             text: String::new(),
             typed: 0.0,
             warning: false,
+            closing: None,
+            still: false,
         }
     }
 }
@@ -215,6 +225,7 @@ impl Scene {
                     self.text.clear();
                     self.typed = 0.0;
                     self.warning = false;
+                    self.closing = None;
                     self.history.iter_mut().for_each(|v| *v = 0.0);
                     self.started = self.now;
                 }
@@ -238,6 +249,9 @@ impl Scene {
                     self.text = text;
                 }
             }
+            Command::Countdown { seconds } => {
+                self.closing = (seconds > 0).then(|| self.now + f64::from(seconds));
+            }
             Command::Thinking => self.mode = Mode::Thinking,
             Command::Done { message } => self.mode = Mode::Done(message),
             Command::Error { message } => self.mode = Mode::Error(message),
@@ -260,7 +274,7 @@ impl Scene {
         match &self.shown {
             Mode::Hidden => 120.0,
             Mode::Listening { hands_free: false } => 320.0,
-            Mode::Listening { hands_free: true } => 440.0,
+            Mode::Listening { hands_free: true } => 456.0,
             Mode::Thinking => 180.0,
             Mode::Done(m) => (m.chars().count() as f64 * 9.0 + 76.0).clamp(150.0, 440.0),
             Mode::Error(m) => (m.chars().count() as f64 * 8.4 + 86.0).clamp(200.0, 520.0),
@@ -350,6 +364,24 @@ fn show_at(cr: &cairo::Context, layout: &pango::Layout, x: f64, centre_y: f64) {
     pangocairo::functions::show_layout(cr, layout);
 }
 
+/// Rings of green around the slip that swell with the voice.
+fn halo(cr: &cairo::Context, (x, y, w, h): (f64, f64, f64, f64), level: f64) {
+    cr.set_line_width(3.0);
+    for i in 1..=3 {
+        let grow = f64::from(i) * (1.5 + level * 3.5);
+        color(cr, GREEN, level * (0.42 - f64::from(i) * 0.11));
+        rounded(
+            cr,
+            x - grow,
+            y - grow,
+            w + 2.0 * grow,
+            h + 2.0 * grow,
+            12.0 + grow,
+        );
+        let _ = cr.stroke();
+    }
+}
+
 /// A piece of paper lying above the desktop.
 fn slip(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     for i in (1..=9).rev() {
@@ -430,12 +462,17 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
     let (x, y, w, h) = scene.pill();
     let cy = y + h / 2.0;
     cr.push_group();
+    if matches!(scene.shown, Mode::Listening { .. }) {
+        halo(cr, (x, y, w, h), scene.level);
+    }
     slip(cr, x, y, w, h, 12.0);
 
     let _ = cr.save();
     rounded(cr, x, y, w, h, 12.0);
     cr.clip();
     let fade_in = ease_out(age / 0.18);
+    // Each state's contents dissolve in over the slip.
+    cr.push_group();
     match &scene.shown {
         Mode::Listening { hands_free } => {
             let pulse = 0.5 + 0.5 * (t * 4.0).sin();
@@ -453,7 +490,7 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
             let _ = cr.fill();
 
             // Ribbon strikes: the voice, printed in ink. Newest on the right.
-            let right_space = if *hands_free { 218.0 } else { 98.0 };
+            let right_space = if *hands_free { 234.0 } else { 98.0 };
             let (from, to) = (x + 76.0, x + w - right_space);
             let pitch = ((to - from) / BARS as f64).max(1.0);
             cr.set_line_cap(cairo::LineCap::Butt);
@@ -479,11 +516,26 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
             }
 
             let seconds = (t - scene.started).max(0.0) as u64;
-            let timer = layout(cr, &format!("{}:{:02}", seconds / 60, seconds % 60), 14.0);
-            color(cr, INK, 0.75);
-            show_at(cr, &timer, x + w - right_space + 18.0, cy);
+            let left = scene.closing.map(|end| (end - t).max(0.0));
+            let timer = match left {
+                Some(left) => format!("−{}s", left.ceil() as u64),
+                None => format!("{}:{:02}", seconds / 60, seconds % 60),
+            };
+            color(cr, if left.is_some() { RED } else { INK }, 0.85);
+            show_at(
+                cr,
+                &layout(cr, &timer, 14.0),
+                x + w - right_space + 18.0,
+                cy,
+            );
+            if let Some(left) = left {
+                // The time left, running out along the foot of the slip.
+                color(cr, RED, 0.7);
+                cr.rectangle(x, y + h - 3.0, w * (left / 10.0).min(1.0), 3.0);
+                let _ = cr.fill();
+            }
             if *hands_free {
-                stamp(cr, "HANDS-FREE", x + w - 92.0, cy, RED, 1.0);
+                stamp(cr, "HANDS-FREE", x + w - 106.0, cy, RED, 1.0);
             }
             // Cancel cross.
             let (cx, r) = (x + w - 25.0, 5.0);
@@ -502,6 +554,10 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
             cr.rectangle(x + 16.0, cy - 1.0, w - 32.0, 2.0);
             let _ = cr.fill();
             let travel = 0.5 - 0.5 * (age * 5.0).cos();
+            // Green ink follows the carriage.
+            color(cr, GREEN, 0.75);
+            cr.rectangle(x + 16.0, cy - 1.0, travel * (w - 32.0), 2.0);
+            let _ = cr.fill();
             carriage(
                 cr,
                 x + 14.0 + travel * (w - 28.0 - 54.0),
@@ -518,6 +574,22 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
                 words.pop();
                 words.push('s');
             }
+            // Ink spreads out from where the stamp lands.
+            let spread = ((age - 0.16) / 0.45).clamp(0.0, 1.0);
+            if !scene.still && spread > 0.0 && spread < 1.0 {
+                let grow = ease_out(spread) * 40.0;
+                color(cr, GREEN, 0.35 * (1.0 - spread));
+                cr.set_line_width(3.0);
+                rounded(
+                    cr,
+                    x + w / 2.0 - 56.0 - grow,
+                    cy - 14.0 - grow / 2.0,
+                    112.0 + grow * 2.0,
+                    28.0 + grow,
+                    8.0 + grow / 2.0,
+                );
+                let _ = cr.stroke();
+            }
             stamp(cr, &words, x + w / 2.0, cy, GREEN, age);
         }
         Mode::Error(message) => {
@@ -530,6 +602,8 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
         }
         Mode::Hidden => {}
     }
+    let _ = cr.pop_group_to_source();
+    let _ = cr.paint_with_alpha(if scene.still { 1.0 } else { fade_in });
     let _ = cr.restore();
 
     // The words, typed onto a sheet above the slip.
@@ -571,7 +645,7 @@ fn draw(cr: &cairo::Context, scene: &Scene) {
 
 /// Render each state to one image, to review the design without a display.
 pub fn snapshot(path: &str) -> bool {
-    let states: [(&str, bool); 7] = [
+    let states: [(&str, bool); 8] = [
         ("listening", false),
         ("hands-free", true),
         ("thinking", false),
@@ -579,6 +653,7 @@ pub fn snapshot(path: &str) -> bool {
         ("error", false),
         ("fading", false),
         ("silent", false),
+        ("closing", true),
     ];
     let Ok(surface) =
         cairo::ImageSurface::create(cairo::Format::ARgb32, WIDTH as i32 * 2, HEIGHT as i32 * 4)
@@ -614,6 +689,10 @@ pub fn snapshot(path: &str) -> bool {
                 run(&mut scene, 0.6, true);
             }
             "hands-free" => {}
+            "closing" => {
+                scene.apply(Command::Countdown { seconds: 8 });
+                run(&mut scene, 1.5, false);
+            }
             "silent" => {
                 scene.apply(Command::Notice {
                     text: "I can't hear you. Is the microphone muted?".into(),
@@ -719,7 +798,10 @@ pub fn run() -> glib::ExitCode {
     area.set_content_height(HEIGHT as i32);
     window.set_child(Some(&area));
 
-    let scene = Rc::new(RefCell::new(Scene::default()));
+    let scene = Rc::new(RefCell::new(Scene {
+        still: gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations()),
+        ..Scene::default()
+    }));
     area.set_draw_func({
         let scene = scene.clone();
         move |_, cr, _, _| draw(cr, &scene.borrow())

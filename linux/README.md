@@ -44,10 +44,14 @@ instant paste. `./install.sh --uninstall` removes it.
 
 1. Open Wtype from the launcher.
 2. **Allow typing** and approve the desktop dialog, so text appears at your cursor.
-3. **Enable global shortcuts** and choose your keys.
-4. Click into any text field, hold the shortcut, speak, let go.
+3. **Set shortcut** and approve the desktop dialog. Wtype asks for **Ctrl+Space**
+   (talk) and **Super+Z** (hands-free). While they are on, other apps no longer
+   receive those two combinations.
+4. Click into any text field, hold **Ctrl+Space**, speak, let go.
 
-Tap the shortcut instead of holding it to go hands-free; tap again to finish. If
+Tap the shortcut instead of holding it to go hands-free; tap again to finish. A
+hands-free recording also ends by itself after 30 seconds of quiet, so the
+microphone is not left open; the last ten seconds are counted down. If
 your desktop's shortcuts do not work, bind any key to `wtype-voice --toggle`.
 
 ## The window
