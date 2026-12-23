@@ -84,6 +84,7 @@ window.wtype button.stamp.desk:hover { background: alpha(@text, 0.1); }
 .sheet label.typed.draft { color: rgba(42,40,37,0.64); }
 .sheet label.status { font-family: "Special Elite", "Courier New", monospace; font-size: 13px; color: #6b6458; }
 .sheet label.dateline { font-family: "Special Elite", "Courier New", monospace; font-size: 13px; color: #6b6458; }
+.sheet label.chosen { color: #2a2825; min-width: 170px; }
 .legend { font-family: "Special Elite", "Courier New", monospace; font-size: 14px; color: @text; }
 .ledger { font-family: "Special Elite", "Courier New", monospace; font-size: 13px; color: @faint; }
 
