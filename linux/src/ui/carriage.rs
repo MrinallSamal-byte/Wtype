@@ -21,6 +21,8 @@ pub enum Mood {
 const WIDTH: f64 = 132.0;
 const HEIGHT: f64 = 44.0;
 const HOME: f64 = 34.0;
+/// Bars of recent voice drawn either side of the carriage.
+const TRAIL: usize = 20;
 
 #[derive(Default)]
 struct Scene {
@@ -34,6 +36,11 @@ struct Scene {
     speed: f64,
     travelled: f64,
     hover: bool,
+    /// How far the carriage has risen under the pointer, 0 to 1.
+    lift: f64,
+    /// Recent voice levels, newest first.
+    trail: [f64; TRAIL],
+    sampled: f64,
 }
 
 #[derive(Clone)]
@@ -64,6 +71,13 @@ impl Carriage {
                 s.now = now;
                 let rate = if s.target > s.level { 28.0 } else { 8.0 };
                 s.level += (s.target - s.level) * (1.0 - (-rate * dt).exp());
+                let raised = f64::from(u8::from(s.hover && s.mood == Mood::Idle));
+                s.lift += (raised - s.lift) * (1.0 - (-14.0 * dt).exp());
+                if now - s.sampled >= 0.045 {
+                    s.sampled = now;
+                    s.trail.rotate_right(1);
+                    s.trail[0] = s.level;
+                }
                 if s.mood == Mood::Done && now - s.since > 1.8 {
                     s.mood = Mood::Idle;
                     s.since = now;
@@ -124,6 +138,7 @@ impl Carriage {
         if s.mood != mood {
             if mood == Mood::Listening {
                 s.travelled = 0.0;
+                s.trail = [0.0; TRAIL];
             }
             s.mood = mood;
             s.since = s.now;
@@ -145,6 +160,30 @@ fn rounded(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     cr.close_path();
 }
 
+fn ease_out(t: f64) -> f64 {
+    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
+}
+
+/// An outline that leaves the carriage and fades, to mark a start or finish.
+fn ripple(cr: &cairo::Context, x: f64, y: f64, age: f64, (r, g, b): (f64, f64, f64)) {
+    let progress = (age / 0.55).clamp(0.0, 1.0);
+    if progress >= 1.0 {
+        return;
+    }
+    let grow = ease_out(progress) * 15.0;
+    cr.set_source_rgba(r, g, b, 0.55 * (1.0 - progress));
+    cr.set_line_width(2.5);
+    rounded(
+        cr,
+        x - grow,
+        y - grow,
+        WIDTH + 2.0 * grow,
+        HEIGHT + 2.0 * grow,
+        HEIGHT / 2.0 + grow,
+    );
+    let _ = cr.stroke();
+}
+
 fn draw(cr: &cairo::Context, width: f64, s: &Scene) {
     let rail = 58.0;
     let age = s.now - s.since;
@@ -164,12 +203,28 @@ fn draw(cr: &cairo::Context, width: f64, s: &Scene) {
     let _ = cr.fill();
 
     let x = s.x.round();
-    let lift = if s.hover && s.mood == Mood::Idle {
-        1.5
-    } else {
-        0.0
-    };
-    let y = rail - HEIGHT / 2.0 - lift;
+    let y = rail - HEIGHT / 2.0 - s.lift * 2.5;
+    let moving = animations();
+
+    // The voice, inked along the rail and fading as it gets older.
+    if s.mood == Mood::Listening {
+        for (i, level) in s.trail.iter().enumerate() {
+            let step = i as f64;
+            let height = 3.0 + level * 30.0;
+            let fade = 1.0 - step / TRAIL as f64;
+            cr.set_source_rgba(0.012, 0.31, 0.275, 0.8 * fade);
+            for bar in [x - 12.0 - step * 7.0, x + WIDTH + 9.0 + step * 7.0] {
+                rounded(cr, bar, rail + 0.5 - height / 2.0, 3.0, height, 1.5);
+                let _ = cr.fill();
+            }
+        }
+    }
+    if moving && s.mood == Mood::Listening {
+        ripple(cr, x, y, age, (0.012, 0.31, 0.275));
+    }
+    if moving && s.mood == Mood::Done {
+        ripple(cr, x, y, age, (0.94, 0.68, 0.22));
+    }
 
     // The type bar above the carriage strikes with the voice.
     if s.mood == Mood::Listening {
@@ -188,16 +243,6 @@ fn draw(cr: &cairo::Context, width: f64, s: &Scene) {
             cr.line_to(cx + 8.0, edge);
         }
         let _ = cr.stroke();
-        for i in 1..=3 {
-            let reach = f64::from(i) * 9.0 * (0.4 + s.level);
-            cr.set_source_rgba(0.012, 0.31, 0.275, s.level * (1.0 - f64::from(i) * 0.25));
-            cr.set_line_width(2.0);
-            for side in [-1.0, 1.0] {
-                cr.move_to(cx + side * (10.0 + reach), top + 2.0);
-                cr.line_to(cx + side * (10.0 + reach), top + 13.0);
-            }
-            let _ = cr.stroke();
-        }
     }
 
     // Shadow, then the walnut body with its grain.
@@ -206,7 +251,7 @@ fn draw(cr: &cairo::Context, width: f64, s: &Scene) {
         rounded(
             cr,
             x - g,
-            y - g + 5.0,
+            y - g + 5.0 + s.lift * 2.0,
             WIDTH + 2.0 * g,
             HEIGHT + 2.0 * g,
             HEIGHT / 2.0 + g,
@@ -231,6 +276,16 @@ fn draw(cr: &cairo::Context, width: f64, s: &Scene) {
         cr.curve_to(x + 40.0, gy - 3.0, x + 80.0, gy + 3.5, x + WIDTH, gy - 1.0);
         let _ = cr.stroke();
     }
+    if moving && s.mood == Mood::Thinking {
+        let at = x - 50.0 + (age * 0.9).fract() * (WIDTH + 100.0);
+        let sheen = cairo::LinearGradient::new(at - 34.0, y, at + 34.0, y + 14.0);
+        for (stop, alpha) in [(0.0, 0.0), (0.5, 0.28), (1.0, 0.0)] {
+            sheen.add_color_stop_rgba(stop, 1.0, 0.93, 0.78, alpha);
+        }
+        cr.rectangle(x, y, WIDTH, HEIGHT);
+        let _ = cr.set_source(&sheen);
+        let _ = cr.fill();
+    }
     let _ = cr.restore();
     rounded(cr, x + 4.0, y + 2.5, WIDTH - 8.0, HEIGHT * 0.36, 8.0);
     cr.set_source_rgba(1.0, 0.95, 0.85, 0.14);
@@ -242,14 +297,20 @@ fn draw(cr: &cairo::Context, width: f64, s: &Scene) {
         Mood::Listening => (0.35 + s.level * 0.6, 1.0),
         Mood::Thinking => (0.0, 0.45 + 0.55 * (s.now * 9.0).sin().max(0.0)),
         Mood::Done => ((1.0 - age / 1.2).max(0.0), 1.0),
+        // The lamp breathes at rest, and brightens under the pointer.
+        Mood::Idle if moving => (0.14 + 0.12 * (s.now * 1.8).sin() + 0.4 * s.lift, 0.85),
         Mood::Idle => (0.12, 0.8),
     };
     cr.arc(lx, ly, 9.0 + s.level * 9.0, 0.0, TAU);
     cr.set_source_rgba(0.94, 0.68, 0.22, glow * 0.55);
     let _ = cr.fill();
-    cr.arc(lx, ly, 5.0, 0.0, TAU);
-    cr.set_source_rgba(0.98, 0.72, 0.24, core);
-    let _ = cr.fill();
+    if s.mood == Mood::Done {
+        tick_mark(cr, lx, ly, if moving { ease_out(age / 0.3) } else { 1.0 });
+    } else {
+        cr.arc(lx, ly, 5.0, 0.0, TAU);
+        cr.set_source_rgba(0.98, 0.72, 0.24, core);
+        let _ = cr.fill();
+    }
 
     let word = match s.mood {
         Mood::Idle => "Speak",
@@ -268,6 +329,30 @@ fn draw(cr: &cairo::Context, width: f64, s: &Scene) {
         x + 40.0 + (WIDTH - 48.0 - f64::from(tw)) / 2.0,
         y + (HEIGHT - f64::from(th)) / 2.0 - 1.0,
     );
-    cr.set_source_rgb(1.0, 0.96, 0.87);
+    // A new word settles in rather than snapping into place.
+    let settled = if moving { ease_out(age / 0.22) } else { 1.0 };
+    cr.rel_move_to(0.0, (1.0 - settled) * 5.0);
+    cr.set_source_rgba(1.0, 0.96, 0.87, settled);
     pangocairo::functions::show_layout(cr, &layout);
+}
+
+/// A tick drawn stroke by stroke where the lamp was.
+fn tick_mark(cr: &cairo::Context, cx: f64, cy: f64, progress: f64) {
+    let points = [(-7.0, 0.0), (-2.0, 5.0), (8.0, -6.0)];
+    let first = (progress / 0.4).min(1.0);
+    let second = ((progress - 0.4) / 0.6).clamp(0.0, 1.0);
+    let between = |a: (f64, f64), b: (f64, f64), t: f64| {
+        (cx + a.0 + (b.0 - a.0) * t, cy + a.1 + (b.1 - a.1) * t)
+    };
+    cr.set_source_rgb(0.98, 0.72, 0.24);
+    cr.set_line_width(3.0);
+    cr.set_line_cap(cairo::LineCap::Round);
+    cr.move_to(cx + points[0].0, cy + points[0].1);
+    let (x, y) = between(points[0], points[1], first);
+    cr.line_to(x, y);
+    if second > 0.0 {
+        let (x, y) = between(points[1], points[2], second);
+        cr.line_to(x, y);
+    }
+    let _ = cr.stroke();
 }
